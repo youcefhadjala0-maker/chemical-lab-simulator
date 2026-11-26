@@ -38,7 +38,7 @@ Visualize how chemical reactions evolve over time.
 
 Provide an interactive educational experience.
 
-Author
+Author YOUCEF HADJALA
 
 Created by youcefhadjala0-maker
 
