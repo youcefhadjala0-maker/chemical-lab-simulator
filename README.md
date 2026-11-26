@@ -1,47 +1,26 @@
-Chemical Lab Simulator
+# Chemical Lab Simulator
 
-An interactive Python-based simulator for exploring chemical reaction kinetics.
+An interactive educational chemical kinetics simulator with 20 reactions.
 
-Overview
+## Run locally
 
-Chemical Lab Simulator is an educational project designed to help students understand chemical reaction kinetics through numerical simulation and visualization.
+```bash
+pip install -r requirements.txt
+python app.py
+```
 
-Features
+The web interface is served by the Python application. The optional desktop
+interface requires Matplotlib and can be launched locally with:
 
-Simulation of 20 chemical reactions.
+```bash
+pip install matplotlib
+python app.py --desktop
+```
 
-Numerical calculations using Python and NumPy.
+## Deploy on Render
 
-Graphical visualization with Matplotlib.
+This repository includes `render.yaml`. Connect the GitHub repository to Render
+and create the web service using the settings in that file.
 
-Interactive interface using HTML, CSS, and JavaScript.
-
-Technologies
-
-Python
-
-NumPy
-
-Matplotlib
-
-HTML
-
-CSS
-
-JavaScript
-
-Project Goals
-
-Make chemical kinetics easier to understand.
-
-Visualize how chemical reactions evolve over time.
-
-Provide an interactive educational experience.
-
-Author YOUCEF HADJALA
-
-Created by youcefhadjala0-maker
-
-License
-
-A license has not yet been specified.
+The reaction-rate calibration is illustrative and is not a set of measured
+experimental kinetic constants.
