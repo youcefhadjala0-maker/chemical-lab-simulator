@@ -587,6 +587,59 @@ canvas{width:100%;height:330px;display:block;touch-action:pan-y}
 .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .k div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;direction:ltr}
 .k small{display:block;color:var(--mut);font-size:.72rem}.k b{font-size:1rem}
+/* تحسين عرض الموقع على الهواتف */
+@media screen and (max-width: 700px) {
+  body {
+    padding: 8px !important;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding: 12px 8px !important;
+    font-size: 16px;
+    text-align: center;
+  }
+
+  .wrap {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  aside, main {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+  }
+
+  aside {
+    margin-bottom: 12px;
+  }
+
+  .card {
+    padding: 10px !important;
+    box-sizing: border-box;
+  }
+
+  .g {
+    grid-template-columns: 1fr !important;
+  }
+
+  .p {
+    grid-template-columns: 1fr !important;
+  }
+
+  canvas {
+    width: 100% !important;
+    max-width: 100%;
+    height: auto !important;
+    touch-action: pan-y;
+  }
+
+  input, select, button {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
 </style></head><body>
 <header><h1>محاكي الحركية الكيميائية</h1><span>التقدّم x • أرنيوس • تكامل أولر (4000 خطوة)</span></header>
 <div class="wrap"><aside id="list"></aside><main>
