@@ -1,141 +1,116 @@
 """
-Chemical redox kinetics simulator - 50 balanced oxidation-reduction reactions.
+Chemical kinetics simulator - 20 reactions (numpy engine + matplotlib interface)
 
-Web mode:
-    pip install -r requirements.txt
-    python app.py
+Run in Visual Studio Code / terminal:
+    pip install numpy                      (matplotlib only for --desktop)
+    python simulateur_bac.py               -> WEBSITE at http://127.0.0.1:8000 (opens the browser)
+    python simulateur_bac.py --desktop     -> matplotlib window (menu); add a number to open it directly
 
-Optional desktop interface:
-    pip install matplotlib
-    python app.py --desktop
-
-Kinetic model:
-  * Each reaction is represented with stoichiometric extent x.
-  * All 50 examples use an illustrative pseudo-first-order model.
-  * The first reactant is the limiting reactant at default settings.
-  * For this first-order case, the solver uses the exact exponential solution
-    x(t) = x_max * (1 - exp(-lambda*t)), rather than thousands of Euler steps.
-  * tau is the illustrative half-life at the default settings, not a measured
-    experimental constant. Solid/gas species use effective concentrations in
-    this simplified teaching model; this is not a detailed heterogeneous model.
+Same method for every reaction (as in the first Fe + HCl model):
+  * the extent of reaction x (mol) is the only state variable;
+  * n_i = n_i0 + nu_i x,   x_max = min over reactants of n_i0 / |nu_i|;
+  * volumetric rate  v = (1/V) dx/dt = k(T) * prod(C_j ** p_j)
+    (solids with order "s" use the shrinking-surface law n ** (2/3));
+  * Arrhenius, 25 C reference: k(T) = k_ref k_mult exp(-Ea 1000/R (1/T - 1/298.15));
+  * k_ref is calibrated per reaction so that, at the default conditions, the
+    rate at 50 % conversion equals x_max / tau50  (ILLUSTRATIVE, not measured);
+  * explicit Euler, 4000 steps, x clamped at x_max.
 """
 import sys
 import os
 import numpy as np
 
 # ----------------------------------------------------------------------------
-# Library of 50 balanced redox equations.
-# Species: (id, label, stoichiometric coefficient, kind, default concentration)
-# Reactants use kind "c"; products use kind "p".
-# Default concentrations make the first reactant limiting and other reactants
-# stoichiometrically in excess. The model is intentionally pseudo-first-order.
+# Reaction library. species: (id, label, nu, kind, default, M)
+#   kind: c = dissolved reactant (default in mol/L), m = solid reactant (default
+#   in g, M = molar mass g/mol), p = dissolved product, g = gas, s = solid product.
+#   order: {species id: p} ; "s" = shrinking surface (n ** 2/3).
 # ----------------------------------------------------------------------------
 REACTIONS = {
-    1: dict(name="إزاحة الحديد للنحاس", eq="Fe(s) + Cu²⁺ → Fe²⁺ + Cu(s)", V0=0.1, Ea=45, tau=120,
-            sp=[("Fe", "Fe(s)", -1, "c", 0.01), ("Cu2", "Cu²⁺", -1, "c", 0.02), ("Fe2", "Fe²⁺", 1, "p"), ("Cu", "Cu(s)", 1, "p")], order={"Fe": 1}),
-    2: dict(name="إزاحة الزنك للنحاس", eq="Zn(s) + Cu²⁺ → Zn²⁺ + Cu(s)", V0=0.1, Ea=40, tau=90,
-            sp=[("Zn", "Zn(s)", -1, "c", 0.01), ("Cu2", "Cu²⁺", -1, "c", 0.02), ("Zn2", "Zn²⁺", 1, "p"), ("Cu", "Cu(s)", 1, "p")], order={"Zn": 1}),
-    3: dict(name="المغنيسيوم مع الحمض", eq="Mg(s) + 2H⁺ → Mg²⁺ + H₂(g)", V0=0.1, Ea=45, tau=75,
-            sp=[("Mg", "Mg(s)", -1, "c", 0.01), ("H", "H⁺", -2, "c", 0.04), ("Mg2", "Mg²⁺", 1, "p"), ("H2", "H₂(g)", 1, "p")], order={"Mg": 1}),
-    4: dict(name="الحديد مع الحمض", eq="Fe(s) + 2H⁺ → Fe²⁺ + H₂(g)", V0=0.1, Ea=55, tau=180,
-            sp=[("Fe", "Fe(s)", -1, "c", 0.01), ("H", "H⁺", -2, "c", 0.04), ("Fe2", "Fe²⁺", 1, "p"), ("H2", "H₂(g)", 1, "p")], order={"Fe": 1}),
-    5: dict(name="الألومنيوم مع الحمض", eq="2Al(s) + 6H⁺ → 2Al³⁺ + 3H₂(g)", V0=0.1, Ea=60, tau=150,
-            sp=[("Al", "Al(s)", -2, "c", 0.02), ("H", "H⁺", -6, "c", 0.12), ("Al3", "Al³⁺", 2, "p"), ("H2", "H₂(g)", 3, "p")], order={"Al": 1}),
-    6: dict(name="الصوديوم مع الماء", eq="2Na(s) + 2H₂O → 2Na⁺ + 2OH⁻ + H₂(g)", V0=0.1, Ea=35, tau=35,
-            sp=[("Na", "Na(s)", -2, "c", 0.02), ("H2O", "H₂O", -2, "c", 0.04), ("Na1", "Na⁺", 2, "p"), ("OH", "OH⁻", 2, "p"), ("H2", "H₂(g)", 1, "p")], order={"Na": 1}),
-    7: dict(name="الكلوريد مع اليود", eq="Cl₂ + 2I⁻ → 2Cl⁻ + I₂", V0=0.1, Ea=35, tau=25,
-            sp=[("Cl2", "Cl₂", -1, "c", 0.01), ("I", "I⁻", -2, "c", 0.04), ("Cl", "Cl⁻", 2, "p"), ("I2", "I₂", 1, "p")], order={"Cl2": 1}),
-    8: dict(name="البروم مع اليود", eq="Br₂ + 2I⁻ → 2Br⁻ + I₂", V0=0.1, Ea=35, tau=30,
-            sp=[("Br2", "Br₂", -1, "c", 0.01), ("I", "I⁻", -2, "c", 0.04), ("Br", "Br⁻", 2, "p"), ("I2", "I₂", 1, "p")], order={"Br2": 1}),
-    9: dict(name="اختزال الحديد الثلاثي باليوديد", eq="2Fe³⁺ + 2I⁻ → 2Fe²⁺ + I₂", V0=0.1, Ea=45, tau=100,
-            sp=[("Fe3", "Fe³⁺", -2, "c", 0.02), ("I", "I⁻", -2, "c", 0.04), ("Fe2", "Fe²⁺", 2, "p"), ("I2", "I₂", 1, "p")], order={"Fe3": 1}),
-    10: dict(name="أكسدة الحديد الثنائي بالكلور", eq="Cl₂ + 2Fe²⁺ → 2Cl⁻ + 2Fe³⁺", V0=0.1, Ea=40, tau=45,
-            sp=[("Cl2", "Cl₂", -1, "c", 0.01), ("Fe2", "Fe²⁺", -2, "c", 0.04), ("Cl", "Cl⁻", 2, "p"), ("Fe3", "Fe³⁺", 2, "p")], order={"Cl2": 1}),
-    11: dict(name="برمنغنات مع الحديد الثنائي", eq="MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O", V0=0.1, Ea=50, tau=70,
-            sp=[("MnO4", "MnO₄⁻", -1, "c", 0.01), ("Fe2", "Fe²⁺", -5, "c", 0.1), ("H", "H⁺", -8, "c", 0.16), ("Mn2", "Mn²⁺", 1, "p"), ("Fe3", "Fe³⁺", 5, "p"), ("H2O", "H₂O", 4, "p")], order={"MnO4": 1}),
-    12: dict(name="ثنائي كرومات مع الحديد الثنائي", eq="Cr₂O₇²⁻ + 6Fe²⁺ + 14H⁺ → 2Cr³⁺ + 6Fe³⁺ + 7H₂O", V0=0.1, Ea=50, tau=90,
-            sp=[("Cr2O7", "Cr₂O₇²⁻", -1, "c", 0.01), ("Fe2", "Fe²⁺", -6, "c", 0.12), ("H", "H⁺", -14, "c", 0.28), ("Cr3", "Cr³⁺", 2, "p"), ("Fe3", "Fe³⁺", 6, "p"), ("H2O", "H₂O", 7, "p")], order={"Cr2O7": 1}),
-    13: dict(name="بيروكسيد ثنائي الكبريتات مع اليوديد", eq="S₂O₈²⁻ + 2I⁻ → 2SO₄²⁻ + I₂", V0=0.1, Ea=50, tau=80,
-            sp=[("S2O8", "S₂O₈²⁻", -1, "c", 0.01), ("I", "I⁻", -2, "c", 0.04), ("SO4", "SO₄²⁻", 2, "p"), ("I2", "I₂", 1, "p")], order={"S2O8": 1}),
-    14: dict(name="بيروكسيد ثنائي الكبريتات مع الحديد", eq="S₂O₈²⁻ + 2Fe²⁺ → 2SO₄²⁻ + 2Fe³⁺", V0=0.1, Ea=50, tau=100,
-            sp=[("S2O8", "S₂O₈²⁻", -1, "c", 0.01), ("Fe2", "Fe²⁺", -2, "c", 0.04), ("SO4", "SO₄²⁻", 2, "p"), ("Fe3", "Fe³⁺", 2, "p")], order={"S2O8": 1}),
-    15: dict(name="بيروكسيد الهيدروجين مع اليوديد", eq="H₂O₂ + 2I⁻ + 2H⁺ → I₂ + 2H₂O", V0=0.1, Ea=45, tau=55,
-            sp=[("H2O2", "H₂O₂", -1, "c", 0.01), ("I", "I⁻", -2, "c", 0.04), ("H", "H⁺", -2, "c", 0.04), ("I2", "I₂", 1, "p"), ("H2O", "H₂O", 2, "p")], order={"H2O2": 1}),
-    16: dict(name="تفكك بيروكسيد الهيدروجين", eq="2H₂O₂ → 2H₂O + O₂(g)", V0=0.1, Ea=45, tau=100,
-            sp=[("H2O2", "H₂O₂", -2, "c", 0.02), ("H2O", "H₂O", 2, "p"), ("O2", "O₂(g)", 1, "p")], order={"H2O2": 1}),
-    17: dict(name="تفكك أيون النحاس الأحادي", eq="2Cu⁺ → Cu²⁺ + Cu(s)", V0=0.1, Ea=35, tau=60,
-            sp=[("Cu1", "Cu⁺", -2, "c", 0.02), ("Cu2", "Cu²⁺", 1, "p"), ("Cu", "Cu(s)", 1, "p")], order={"Cu1": 1}),
-    18: dict(name="القصدير الثنائي مع الزئبق الثنائي", eq="Hg²⁺ + Sn²⁺ → Hg(l) + Sn⁴⁺", V0=0.1, Ea=35, tau=60,
-            sp=[("Hg2", "Hg²⁺", -1, "c", 0.01), ("Sn2", "Sn²⁺", -1, "c", 0.02), ("Hg", "Hg(l)", 1, "p"), ("Sn4", "Sn⁴⁺", 1, "p")], order={"Hg2": 1}),
-    19: dict(name="إزاحة الفضة بالنحاس", eq="2Ag⁺ + Cu(s) → 2Ag(s) + Cu²⁺", V0=0.1, Ea=35, tau=50,
-            sp=[("Ag", "Ag⁺", -2, "c", 0.02), ("Cu", "Cu(s)", -1, "c", 0.02), ("Ag0", "Ag(s)", 2, "p"), ("Cu2", "Cu²⁺", 1, "p")], order={"Ag": 1}),
-    20: dict(name="إزاحة الفضة بالزنك", eq="2Ag⁺ + Zn(s) → 2Ag(s) + Zn²⁺", V0=0.1, Ea=35, tau=40,
-            sp=[("Ag", "Ag⁺", -2, "c", 0.02), ("Zn", "Zn(s)", -1, "c", 0.02), ("Ag0", "Ag(s)", 2, "p"), ("Zn2", "Zn²⁺", 1, "p")], order={"Ag": 1}),
-    21: dict(name="اختزال الذهب بالزنك", eq="2Au³⁺ + 3Zn(s) → 2Au(s) + 3Zn²⁺", V0=0.1, Ea=40, tau=70,
-            sp=[("Au3", "Au³⁺", -2, "c", 0.02), ("Zn", "Zn(s)", -3, "c", 0.06), ("Au", "Au(s)", 2, "p"), ("Zn2", "Zn²⁺", 3, "p")], order={"Au3": 1}),
-    22: dict(name="أكسدة القصدير بالحديد الثلاثي", eq="2Fe³⁺ + Sn²⁺ → 2Fe²⁺ + Sn⁴⁺", V0=0.1, Ea=40, tau=75,
-            sp=[("Fe3", "Fe³⁺", -2, "c", 0.02), ("Sn2", "Sn²⁺", -1, "c", 0.02), ("Fe2", "Fe²⁺", 2, "p"), ("Sn4", "Sn⁴⁺", 1, "p")], order={"Fe3": 1}),
-    23: dict(name="أكسدة اليوديد بالكوبالت", eq="2Co³⁺ + 2I⁻ → 2Co²⁺ + I₂", V0=0.1, Ea=45, tau=80,
-            sp=[("Co3", "Co³⁺", -2, "c", 0.02), ("I", "I⁻", -2, "c", 0.04), ("Co2", "Co²⁺", 2, "p"), ("I2", "I₂", 1, "p")], order={"Co3": 1}),
-    24: dict(name="برمنغنات مع الأوكسالات", eq="2MnO₄⁻ + 5C₂O₄²⁻ + 16H⁺ → 2Mn²⁺ + 10CO₂ + 8H₂O", V0=0.1, Ea=55, tau=100,
-            sp=[("MnO4", "MnO₄⁻", -2, "c", 0.02), ("Ox", "C₂O₄²⁻", -5, "c", 0.1), ("H", "H⁺", -16, "c", 0.32), ("Mn2", "Mn²⁺", 2, "p"), ("CO2", "CO₂", 10, "p"), ("H2O", "H₂O", 8, "p")], order={"MnO4": 1}),
-    25: dict(name="ثنائي كرومات مع الكبريتيت", eq="Cr₂O₇²⁻ + 3SO₃²⁻ + 8H⁺ → 2Cr³⁺ + 3SO₄²⁻ + 4H₂O", V0=0.1, Ea=50, tau=90,
-            sp=[("Cr2O7", "Cr₂O₇²⁻", -1, "c", 0.01), ("SO3", "SO₃²⁻", -3, "c", 0.06), ("H", "H⁺", -8, "c", 0.16), ("Cr3", "Cr³⁺", 2, "p"), ("SO4", "SO₄²⁻", 3, "p"), ("H2O", "H₂O", 4, "p")], order={"Cr2O7": 1}),
-    26: dict(name="برمنغنات مع بيروكسيد الهيدروجين", eq="2MnO₄⁻ + 5H₂O₂ + 6H⁺ → 2Mn²⁺ + 5O₂ + 8H₂O", V0=0.1, Ea=50, tau=85,
-            sp=[("MnO4", "MnO₄⁻", -2, "c", 0.02), ("H2O2", "H₂O₂", -5, "c", 0.1), ("H", "H⁺", -6, "c", 0.12), ("Mn2", "Mn²⁺", 2, "p"), ("O2", "O₂", 5, "p"), ("H2O", "H₂O", 8, "p")], order={"MnO4": 1}),
-    27: dict(name="برمنغنات مع النتريت", eq="2MnO₄⁻ + 5NO₂⁻ + 6H⁺ → 2Mn²⁺ + 5NO₃⁻ + 3H₂O", V0=0.1, Ea=50, tau=95,
-            sp=[("MnO4", "MnO₄⁻", -2, "c", 0.02), ("NO2", "NO₂⁻", -5, "c", 0.1), ("H", "H⁺", -6, "c", 0.12), ("Mn2", "Mn²⁺", 2, "p"), ("NO3", "NO₃⁻", 5, "p"), ("H2O", "H₂O", 3, "p")], order={"MnO4": 1}),
-    28: dict(name="ثنائي كرومات مع كبريتيد الهيدروجين", eq="Cr₂O₇²⁻ + 3H₂S + 8H⁺ → 2Cr³⁺ + 3S(s) + 7H₂O", V0=0.1, Ea=50, tau=100,
-            sp=[("Cr2O7", "Cr₂O₇²⁻", -1, "c", 0.01), ("H2S", "H₂S", -3, "c", 0.06), ("H", "H⁺", -8, "c", 0.16), ("Cr3", "Cr³⁺", 2, "p"), ("S", "S(s)", 3, "p"), ("H2O", "H₂O", 7, "p")], order={"Cr2O7": 1}),
-    29: dict(name="أكسدة كبريتيد الهيدروجين بالحديد", eq="2Fe³⁺ + H₂S → 2Fe²⁺ + S(s) + 2H⁺", V0=0.1, Ea=45, tau=80,
-            sp=[("Fe3", "Fe³⁺", -2, "c", 0.02), ("H2S", "H₂S", -1, "c", 0.02), ("Fe2", "Fe²⁺", 2, "p"), ("S", "S(s)", 1, "p"), ("H", "H⁺", 2, "p")], order={"Fe3": 1}),
-    30: dict(name="أكسدة اليوديد بأيون النحاس", eq="2Cu²⁺ + 4I⁻ → 2CuI(s) + I₂", V0=0.1, Ea=40, tau=80,
-            sp=[("Cu2", "Cu²⁺", -2, "c", 0.02), ("I", "I⁻", -4, "c", 0.08), ("CuI", "CuI(s)", 2, "p"), ("I2", "I₂", 1, "p")], order={"Cu2": 1}),
-    31: dict(name="عدم تناسب الكلور في الوسط القاعدي", eq="Cl₂ + 2OH⁻ → Cl⁻ + ClO⁻ + H₂O", V0=0.1, Ea=35, tau=50,
-            sp=[("Cl2", "Cl₂", -1, "c", 0.01), ("OH", "OH⁻", -2, "c", 0.04), ("Cl", "Cl⁻", 1, "p"), ("ClO", "ClO⁻", 1, "p"), ("H2O", "H₂O", 1, "p")], order={"Cl2": 1}),
-    32: dict(name="عدم تناسب الهيبوكلوريت", eq="3ClO⁻ → 2Cl⁻ + ClO₃⁻", V0=0.1, Ea=40, tau=70,
-            sp=[("ClO", "ClO⁻", -3, "c", 0.03), ("Cl", "Cl⁻", 2, "p"), ("ClO3", "ClO₃⁻", 1, "p")], order={"ClO": 1}),
-    33: dict(name="أكسدة الفلور للماء", eq="2F₂ + 2H₂O → 4HF + O₂", V0=0.1, Ea=35, tau=25,
-            sp=[("F2", "F₂", -2, "c", 0.02), ("H2O", "H₂O", -2, "c", 0.04), ("HF", "HF", 4, "p"), ("O2", "O₂", 1, "p")], order={"F2": 1}),
-    34: dict(name="احتراق الهيدروجين", eq="2H₂ + O₂ → 2H₂O", V0=0.1, Ea=35, tau=30,
-            sp=[("H2", "H₂", -2, "c", 0.02), ("O2", "O₂", -1, "c", 0.02), ("H2O", "H₂O", 2, "p")], order={"H2": 1}),
-    35: dict(name="احتراق الميثان", eq="CH₄ + 2O₂ → CO₂ + 2H₂O", V0=0.1, Ea=50, tau=60,
-            sp=[("CH4", "CH₄", -1, "c", 0.01), ("O2", "O₂", -2, "c", 0.04), ("CO2", "CO₂", 1, "p"), ("H2O", "H₂O", 2, "p")], order={"CH4": 1}),
-    36: dict(name="أكسدة أول أكسيد الكربون", eq="2CO + O₂ → 2CO₂", V0=0.1, Ea=45, tau=50,
-            sp=[("CO", "CO", -2, "c", 0.02), ("O2", "O₂", -1, "c", 0.02), ("CO2", "CO₂", 2, "p")], order={"CO": 1}),
-    37: dict(name="تكوّن أكسيد الحديد الثلاثي", eq="4Fe + 3O₂ → 2Fe₂O₃", V0=0.1, Ea=55, tau=180,
-            sp=[("Fe", "Fe(s)", -4, "c", 0.04), ("O2", "O₂", -3, "c", 0.06), ("Fe2O3", "Fe₂O₃(s)", 2, "p")], order={"Fe": 1}),
-    38: dict(name="احتراق المغنيسيوم", eq="2Mg + O₂ → 2MgO", V0=0.1, Ea=40, tau=35,
-            sp=[("Mg", "Mg(s)", -2, "c", 0.02), ("O2", "O₂", -1, "c", 0.02), ("MgO", "MgO(s)", 2, "p")], order={"Mg": 1}),
-    39: dict(name="تكوّن أكسيد الألومنيوم", eq="4Al + 3O₂ → 2Al₂O₃", V0=0.1, Ea=60, tau=160,
-            sp=[("Al", "Al(s)", -4, "c", 0.04), ("O2", "O₂", -3, "c", 0.06), ("Al2O3", "Al₂O₃(s)", 2, "p")], order={"Al": 1}),
-    40: dict(name="تكوّن أكسيد النحاس", eq="2Cu + O₂ → 2CuO", V0=0.1, Ea=45, tau=100,
-            sp=[("Cu", "Cu(s)", -2, "c", 0.02), ("O2", "O₂", -1, "c", 0.02), ("CuO", "CuO(s)", 2, "p")], order={"Cu": 1}),
-    41: dict(name="أكسدة ثاني أكسيد الكبريت", eq="2SO₂ + O₂ → 2SO₃", V0=0.1, Ea=50, tau=90,
-            sp=[("SO2", "SO₂", -2, "c", 0.02), ("O2", "O₂", -1, "c", 0.02), ("SO3", "SO₃", 2, "p")], order={"SO2": 1}),
-    42: dict(name="أكسدة الأمونيا", eq="4NH₃ + 5O₂ → 4NO + 6H₂O", V0=0.1, Ea=50, tau=80,
-            sp=[("NH3", "NH₃", -4, "c", 0.04), ("O2", "O₂", -5, "c", 0.1), ("NO", "NO", 4, "p"), ("H2O", "H₂O", 6, "p")], order={"NH3": 1}),
-    43: dict(name="أكسدة أكسيد النيتروجين", eq="2NO + O₂ → 2NO₂", V0=0.1, Ea=40, tau=45,
-            sp=[("NO", "NO", -2, "c", 0.02), ("O2", "O₂", -1, "c", 0.02), ("NO2", "NO₂", 2, "p")], order={"NO": 1}),
-    44: dict(name="احتراق كبريتيد الهيدروجين", eq="2H₂S + 3O₂ → 2SO₂ + 2H₂O", V0=0.1, Ea=45, tau=60,
-            sp=[("H2S", "H₂S", -2, "c", 0.02), ("O2", "O₂", -3, "c", 0.06), ("SO2", "SO₂", 2, "p"), ("H2O", "H₂O", 2, "p")], order={"H2S": 1}),
-    45: dict(name="احتراق الكربون", eq="C + O₂ → CO₂", V0=0.1, Ea=45, tau=60,
-            sp=[("C", "C(s)", -1, "c", 0.01), ("O2", "O₂", -1, "c", 0.02), ("CO2", "CO₂", 1, "p")], order={"C": 1}),
-    46: dict(name="تفاعل الصوديوم مع الكلور", eq="2Na + Cl₂ → 2NaCl", V0=0.1, Ea=35, tau=25,
-            sp=[("Na", "Na(s)", -2, "c", 0.02), ("Cl2", "Cl₂", -1, "c", 0.02), ("NaCl", "NaCl", 2, "p")], order={"Na": 1}),
-    47: dict(name="تفاعل البوتاسيوم مع البروم", eq="2K + Br₂ → 2KBr", V0=0.1, Ea=35, tau=25,
-            sp=[("K", "K(s)", -2, "c", 0.02), ("Br2", "Br₂", -1, "c", 0.02), ("KBr", "KBr", 2, "p")], order={"K": 1}),
-    48: dict(name="أكسدة كلوريد الحديد الثنائي", eq="2FeCl₂ + Cl₂ → 2FeCl₃", V0=0.1, Ea=40, tau=45,
-            sp=[("FeCl2", "FeCl₂", -2, "c", 0.02), ("Cl2", "Cl₂", -1, "c", 0.02), ("FeCl3", "FeCl₃", 2, "p")], order={"FeCl2": 1}),
-    49: dict(name="أكسدة كلوريد القصدير الثنائي", eq="SnCl₂ + Cl₂ → SnCl₄", V0=0.1, Ea=40, tau=55,
-            sp=[("SnCl2", "SnCl₂", -1, "c", 0.01), ("Cl2", "Cl₂", -1, "c", 0.02), ("SnCl4", "SnCl₄", 1, "p")], order={"SnCl2": 1}),
-    50: dict(name="أكسدة الثيوكبريتات باليود", eq="I₂ + 2S₂O₃²⁻ → 2I⁻ + S₄O₆²⁻", V0=0.1, Ea=35, tau=45,
-            sp=[("I2", "I₂", -1, "c", 0.01), ("S2O3", "S₂O₃²⁻", -2, "c", 0.04), ("I", "I⁻", 2, "p"), ("S4O6", "S₄O₆²⁻", 1, "p")], order={"I2": 1}),
+    1: dict(eq="Fe + 2HCl → FeCl₂ + H₂", V0=.1, Ea=55, tau=600,
+            sp=[("Fe", "Fe", -1, "m", 1.0, 55.845), ("HCl", "HCl", -2, "c", 2.0),
+                ("FeCl2", "FeCl₂", 1, "p"), ("H2", "H₂", 1, "g")],
+            order={"Fe": "s", "HCl": 1}),
+    2: dict(eq="S₂O₈²⁻ + 2I⁻ → 2SO₄²⁻ + I₂", V0=.1, Ea=55, tau=600,
+            sp=[("I", "I⁻", -2, "c", .2), ("S2O8", "S₂O₈²⁻", -1, "c", .05),
+                ("I2", "I₂", 1, "p"), ("SO4", "SO₄²⁻", 2, "p")],
+            order={"I": 1, "S2O8": 1}),
+    3: dict(eq="2H₂O₂ → 2H₂O + O₂ (catalyst)", V0=.1, Ea=55, tau=300,
+            sp=[("H2O2", "H₂O₂", -2, "c", .5), ("H2O", "H₂O", 2, "p"), ("O2", "O₂", 1, "g")],
+            order={"H2O2": 1}),
+    4: dict(eq="Zn + Cu²⁺ → Zn²⁺ + Cu", V0=.1, Ea=40, tau=300,
+            sp=[("Zn", "Zn", -1, "m", 2.0, 65.38), ("Cu2", "Cu²⁺", -1, "c", .1),
+                ("Zn2", "Zn²⁺", 1, "p"), ("Cu", "Cu", 1, "s")],
+            order={"Cu2": 1}),
+    5: dict(eq="MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O", V0=.1, Ea=50, tau=60,
+            sp=[("MnO4", "MnO₄⁻", -1, "c", .002), ("Fe2", "Fe²⁺", -5, "c", .05),
+                ("H", "H⁺", -8, "c", 1.0), ("Mn2", "Mn²⁺", 1, "p"), ("Fe3", "Fe³⁺", 5, "p")],
+            order={"MnO4": 1}),
+    6: dict(eq="2MnO₄⁻ + 5H₂C₂O₄ + 6H⁺ → 2Mn²⁺ + 10CO₂ + 8H₂O", V0=.05, Ea=55, tau=150,
+            sp=[("MnO4", "MnO₄⁻", -2, "c", .0005), ("Ox", "H₂C₂O₄", -5, "c", .01),
+                ("H", "H⁺", -6, "c", 1.0), ("Mn2", "Mn²⁺", 2, "p"), ("CO2", "CO₂", 10, "g")],
+            order={"MnO4": 1}),
+    7: dict(eq="Zn + 2HCl → ZnCl₂ + H₂", V0=.1, Ea=50, tau=400,
+            sp=[("Zn", "Zn", -1, "m", 1.0, 65.38), ("HCl", "HCl", -2, "c", 2.0),
+                ("ZnCl2", "ZnCl₂", 1, "p"), ("H2", "H₂", 1, "g")],
+            order={"Zn": "s", "HCl": 1}),
+    8: dict(eq="Mg + 2HCl → MgCl₂ + H₂", V0=.1, Ea=45, tau=120,
+            sp=[("Mg", "Mg", -1, "m", .3, 24.305), ("HCl", "HCl", -2, "c", 1.0),
+                ("MgCl2", "MgCl₂", 1, "p"), ("H2", "H₂", 1, "g")],
+            order={"Mg": "s", "HCl": 1}),
+    9: dict(eq="2Al + 6HCl → 2AlCl₃ + 3H₂", V0=.1, Ea=60, tau=500,
+            sp=[("Al", "Al", -2, "m", .5, 26.982), ("HCl", "HCl", -6, "c", 2.0),
+                ("AlCl3", "AlCl₃", 2, "p"), ("H2", "H₂", 3, "g")],
+            order={"Al": "s", "HCl": 1}),
+    10: dict(eq="CaCO₃ + 2HCl → CaCl₂ + CO₂ + H₂O", V0=.1, Ea=45, tau=300,
+             sp=[("CaCO3", "CaCO₃", -1, "m", 1.0, 100.09), ("HCl", "HCl", -2, "c", 1.0),
+                 ("CaCl2", "CaCl₂", 1, "p"), ("CO2", "CO₂", 1, "g")],
+             order={"CaCO3": "s", "HCl": 1}),
+    11: dict(eq="(CH₃)₃C–Cl + H₂O → (CH₃)₃C–OH + H⁺ + Cl⁻", V0=.1, Ea=85, tau=400,
+             sp=[("RCl", "C₄H₉Cl", -1, "c", .05), ("ROH", "C₄H₉OH", 1, "p"),
+                 ("H", "H⁺", 1, "p"), ("Cl", "Cl⁻", 1, "p")],
+             order={"RCl": 1}),
+    12: dict(eq="CH₃COOC₂H₅ + HO⁻ → CH₃COO⁻ + C₂H₅OH", V0=.1, Ea=45, tau=300,
+             sp=[("Est", "ester", -1, "c", .02), ("OH", "HO⁻", -1, "c", .02),
+                 ("Ac", "CH₃COO⁻", 1, "p"), ("EtOH", "C₂H₅OH", 1, "p")],
+             order={"Est": 1, "OH": 1}),
+    13: dict(eq="2I⁻ + H₂O₂ + 2H⁺ → I₂ + 2H₂O", V0=.1, Ea=50, tau=200,
+             sp=[("I", "I⁻", -2, "c", .1), ("H2O2", "H₂O₂", -1, "c", .02),
+                 ("H", "H⁺", -2, "c", .5), ("I2", "I₂", 1, "p")],
+             order={"I": 1, "H2O2": 1}),
+    14: dict(eq="2Fe³⁺ + 2I⁻ → 2Fe²⁺ + I₂", V0=.1, Ea=50, tau=300,
+             sp=[("Fe3", "Fe³⁺", -2, "c", .02), ("I", "I⁻", -2, "c", .02),
+                 ("Fe2", "Fe²⁺", 2, "p"), ("I2", "I₂", 1, "p")],
+             order={"Fe3": 1, "I": 1}),
+    15: dict(eq="S₂O₃²⁻ + 2H⁺ → S + SO₂ + H₂O", V0=.05, Ea=55, tau=100,
+             sp=[("S2O3", "S₂O₃²⁻", -1, "c", .02), ("H", "H⁺", -2, "c", .5),
+                 ("S", "S", 1, "s"), ("SO2", "SO₂", 1, "p")],
+             order={"S2O3": 1}),
+    16: dict(eq="CV⁺ + HO⁻ → CVOH (crystal violet)", V0=.05, Ea=50, tau=60,
+             sp=[("CV", "CV⁺", -1, "c", 1e-5), ("OH", "HO⁻", -1, "c", .1),
+                 ("CVOH", "CVOH", 1, "p")],
+             order={"CV": 1}),
+    17: dict(eq="C₁₂H₂₂O₁₁ + H₂O → C₆H₁₂O₆ + C₆H₁₂O₆ (sucrose inversion)", V0=.1, Ea=108, tau=1200,
+             sp=[("Suc", "sucrose", -1, "c", .3), ("Glu", "glucose", 1, "p"),
+                 ("Fru", "fructose", 1, "p")],
+             order={"Suc": 1}),
+    18: dict(eq="CH₃COOC₂H₅ + H₂O → CH₃COOH + C₂H₅OH", V0=.1, Ea=60, tau=1800,
+             sp=[("Est", "ester", -1, "c", .1), ("Ac", "CH₃COOH", 1, "p"),
+                 ("EtOH", "C₂H₅OH", 1, "p")],
+             order={"Est": 1}),
+    19: dict(eq="Mg + 2CH₃COOH → Mg(CH₃COO)₂ + H₂", V0=.1, Ea=50, tau=600,
+             sp=[("Mg", "Mg", -1, "m", .1, 24.305), ("HA", "CH₃COOH", -2, "c", 1.0),
+                 ("MgA", "Mg(CH₃COO)₂", 1, "p"), ("H2", "H₂", 1, "g")],
+             order={"Mg": "s", "HA": 1}),
+    20: dict(eq="S₂O₈²⁻ + 2Fe²⁺ → 2SO₄²⁻ + 2Fe³⁺", V0=.1, Ea=55, tau=400,
+             sp=[("S2O8", "S₂O₈²⁻", -1, "c", .01), ("Fe2", "Fe²⁺", -2, "c", .05),
+                 ("SO4", "SO₄²⁻", 2, "p"), ("Fe3", "Fe³⁺", 2, "p")],
+             order={"S2O8": 1, "Fe2": 1}),
 }
 
 R = 8.314
 T_REF = 298.15
-N_STEPS = 1200
+N_STEPS = 4000
 
 
 def _default(s):
@@ -166,66 +141,49 @@ def _rate(r, n, V, k):
 
 
 def _calibrate():
-    """Set k_ref so the default first-order model has the illustrative half-life tau."""
+    """k_ref per reaction (ILLUSTRATIVE): rate at 50 % conversion = x_max / tau50."""
     for r in REACTIONS.values():
-        first_id = next(iter(r["order"]))
-        first_j = next(i for i, s in enumerate(r["sp"]) if s[0] == first_id)
-        coeff = abs(r["sp"][first_j][2])
-        r["kref"] = float(np.log(2.0) / (coeff * r["tau"]))
-        r["type"] = "رتبة أولى (منحنى أسي)"
-        r["model_note"] = "نموذج رتبة أولى توضيحي؛ معاملات السرعة ليست قياسات تجريبية."
+        V = np.array([r["V0"]])
+        n0 = [_n0(s, np.array([_default(s)]), V) for s in r["sp"]]
+        xm = _xmax(r, n0)
+        half = [np.maximum(n0[j] + s[2] * xm / 2.0, 0.0) for j, s in enumerate(r["sp"])]
+        r["kref"] = float(((xm / r["tau"]) / _rate(r, half, V, 1.0))[0])  # ILLUSTRATIVE
+        o = list(r["order"].values())
+        r["type"] = ("shrinking surface" if "s" in o else
+                     "order 1 (exponential)" if sum(o) == 1 else "order 2")
 
 
 _calibrate()
 
 
-def _first_order_info(r, n0, xm):
-    """Return (lambda, exact-mask) for samples where the first-order species limits x."""
-    sid = next(iter(r["order"]))
-    j = next(i for i, s in enumerate(r["sp"]) if s[0] == sid)
-    coeff = abs(r["sp"][j][2])
-    cap = n0[j] / coeff
-    mask = np.isclose(cap, xm, rtol=1e-8, atol=1e-14)
-    return j, coeff, mask
-
-
 def _integrate(r, n0, V, k, xm, t_max):
-    """Integrate the extent. Use exact exponential kinetics whenever applicable."""
-    j, coeff, mask = _first_order_info(r, n0, xm)
-    times = np.linspace(0.0, t_max, N_STEPS + 1)
-    hist = np.empty((N_STEPS + 1, V.size))
-    if np.all(mask):
-        lam = k * coeff
-        hist[:] = xm[None, :] * (-np.expm1(-times[:, None] * lam[None, :]))
-        return hist
-
-    # Safe numerical fallback for user settings where another reactant becomes limiting.
+    """Explicit Euler, N_STEPS steps, x clamped at x_max. Returns (N_STEPS+1, samples)."""
     dt = t_max / N_STEPS
+    hist = np.empty((N_STEPS + 1, V.size))
     xi = np.zeros(V.size)
     hist[0] = xi
     for i in range(1, N_STEPS + 1):
-        n = [n0[q] + s[2] * xi for q, s in enumerate(r["sp"])]
+        n = [n0[j] + s[2] * xi for j, s in enumerate(r["sp"])]
         xi = np.minimum(xi + _rate(r, n, V, k) * dt, xm)
         hist[i] = xi
     return hist
 
 
 def _auto_window(r, n0, V, k, xm, target=0.97):
-    """Choose a window reaching target conversion; analytic for first-order cases."""
-    j, coeff, mask = _first_order_info(r, n0, xm)
-    if np.all(mask):
-        lam = k * coeff
-        if np.all(lam > 0):
-            return float(1.3 * np.max(-np.log1p(-target) / lam))
+    """Time window (s) that shows the whole reaction: 1.3 x the time needed to
+    reach `target` conversion (slowest sample). The inputs (amounts, V, T, Ea,
+    k_mult) already fix the speed, so the learner never sets a duration."""
     kk = float(np.min(k))
     w = 4.0 * r["tau"] * r["kref"] / kk if kk > 0 else 4.0 * r["tau"]
-    for _ in range(10):
+    for _ in range(14):
         hit = _integrate(r, n0, V, k, xm, w) / xm >= target
-        if not hit.any(axis=0).all():
+        if not hit.any(axis=0).all():          # not finished: widen
+            if w > 1e9:
+                break
             w *= 4.0
             continue
         w_new = 1.3 * float((hit.argmax(axis=0) * w / N_STEPS).max())
-        if w_new >= 0.8 * w or w_new <= 0:
+        if w_new >= 0.8 * w or w_new <= 0:      # window already tight
             break
         w = w_new
     return float(w)
@@ -238,7 +196,7 @@ def simulate(reaction, amounts=None, V_L=None, T_C=25.0, Ea_kJ=None, k_mult=1.0,
 
     Inputs (scalars or numpy arrays of the same length -> Monte Carlo ready)
     -----------------------------------------------------------------------
-    reaction  : reaction number 1..50 (see REACTIONS)
+    reaction  : reaction number 1..20 (see REACTIONS)
     amounts   : dict {species id: value} for the reactants: mol/L for dissolved
                 reactants (kind "c"), grams for solid reactants (kind "m").
                 Missing reactants take their default value.
@@ -270,7 +228,7 @@ def simulate(reaction, amounts=None, V_L=None, T_C=25.0, Ea_kJ=None, k_mult=1.0,
     influence the rate; k_ref is ILLUSTRATIVE, not a measured value.
     """
     if reaction not in REACTIONS:
-        raise ValueError("reaction must be an integer between 1 and 50.")
+        raise ValueError("reaction must be an integer between 1 and 20.")
     r = REACTIONS[reaction]
     amounts = dict(amounts or {})
     inputs = [s for s in r["sp"] if s[3] in ("c", "m")]
@@ -423,10 +381,6 @@ def launch_interface(reaction=1, show=True):
         ax.set_xlim(0, t[-1])
         ax.set_xlabel("t (s)")
         ax.set_ylabel(label, fontsize=9)
-        # Display Y-axis tick labels as ordinary decimal numbers.
-        ax.ticklabel_format(axis="y", style="plain", useOffset=False)
-        ax.yaxis.get_major_formatter().set_scientific(False)
-        ax.yaxis.get_major_formatter().set_useOffset(False)
         ax.grid(alpha=0.3)
         ax.set_title(f"{label} = {y[i]:.4g}   at t = {t[i]:.4g} s", fontsize=9)
 
@@ -527,7 +481,7 @@ def _api_reactions():
                    dict(key="T", label="T [°C]", min=0, max=80, step=1, val=25),
                    dict(key="Ea", label="Ea [kJ/mol]", min=0, max=120, step=1, val=r["Ea"]),
                    dict(key="km", label="k_mult", min=0.2, max=5, step=0.1, val=1.0)]
-        out.append(dict(id=rid, name=r["name"], eq=r["eq"], type=r["type"], model=r["model_note"], inputs=inputs))
+        out.append(dict(id=rid, eq=r["eq"], type=r["type"], inputs=inputs))
     return out
 
 
@@ -615,9 +569,6 @@ header h1{font-size:1.1rem;margin:0}header span{color:var(--mut);font-size:.8rem
 .wrap{display:grid;grid-template-columns:290px 1fr;gap:14px;padding:14px;max-width:1300px;margin:auto}
 @media(max-width:860px){.wrap{grid-template-columns:1fr}aside{max-height:210px}}
 aside{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 100px);position:sticky;top:10px}
-.searchbox{position:sticky;top:0;background:var(--card);padding:10px;border-bottom:1px solid var(--line);z-index:2}
-.searchbox input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;direction:rtl}
-#no-results{display:none;padding:14px;color:var(--mut);font-size:.85rem;text-align:center}
 aside button{display:block;width:100%;text-align:right;background:none;border:0;border-bottom:1px solid var(--line);color:var(--fg);padding:9px 12px;cursor:pointer;font:inherit;font-size:.85rem}
 aside button small{display:block;color:var(--mut);font-size:.72rem}
 aside button.on{background:var(--soft);border-right:4px solid var(--acc)}
@@ -637,7 +588,7 @@ canvas{width:100%;height:330px;display:block;touch-action:pan-y}
 .k div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;direction:ltr}
 .k small{display:block;color:var(--mut);font-size:.72rem}.k b{font-size:1rem}
 </style></head><body>
-<header><h1>محاكي تفاعلات الأكسدة والاختزال</h1><span>50 تفاعلًا • حركية رتبة أولى • منحنيات أسية</span></header>
+<header><h1>محاكي الحركية الكيميائية</h1><span>التقدّم x • أرنيوس • تكامل أولر (4000 خطوة)</span></header>
 <div class="wrap"><aside id="list"></aside><main>
 <div class="card"><div id="eq"></div><div id="tp"></div>
 <div class="g" id="ctl"></div>
@@ -648,20 +599,13 @@ canvas{width:100%;height:330px;display:block;touch-action:pan-y}
 <script>
 let RX=[],cur=0,vals={},D=null,idx=0,qi=0,seq=0,tmr;
 const PL=64,PR=12,PT=14,PB=36;
-const f=v=>{if(v==null||!Number.isFinite(Number(v)))return"—";return new Intl.NumberFormat("en-US",{useGrouping:false,maximumSignificantDigits:6}).format(Number(v))};
+const f=v=>{if(v==null||isNaN(v))return"—";const a=Math.abs(v);return a>=1e4||(a>0&&a<1e-2)?v.toExponential(2):String(+v.toPrecision(3))};
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n);
 async function init(){RX=await(await fetch("/api/reactions")).json();
- const aside=document.getElementById("list");
- aside.innerHTML='<div class="searchbox"><input id="rx-search" type="search" placeholder="ابحث باسم التفاعل أو المعادلة أو رقمه..." autocomplete="off"></div><div id="rx-items"></div><div id="no-results">لا توجد تفاعلات مطابقة لبحثك.</div>';
- document.getElementById("rx-items").innerHTML=RX.map((r,i)=>`<button id="b${i}" onclick="pick(${i})"><span class="eqs">${r.id}. ${r.eq}</span><small>${r.name} • ${r.type}</small></button>`).join("");
- document.getElementById("rx-search").addEventListener("input",filterReactions);
- pick(0)}
-function filterReactions(){const q=document.getElementById("rx-search").value.trim().toLocaleLowerCase();let visible=0;
- RX.forEach((r,i)=>{const hay=[r.id,r.name,r.eq,r.type].join(" ").toLocaleLowerCase();const show=hay.includes(q);document.getElementById("b"+i).style.display=show?"block":"none";if(show)visible++});
- document.getElementById("no-results").style.display=visible?"none":"block"}
+ document.getElementById("list").innerHTML=RX.map((r,i)=>`<button id="b${i}" onclick="pick(${i})"><span class="eqs">${i+1}. ${r.eq}</span><small>${r.type}</small></button>`).join("");pick(0)}
 function pick(i){cur=i;const r=RX[i];vals={};r.inputs.forEach(x=>vals[x.key]=x.val);idx=0;qi=0;
  RX.forEach((_,j)=>document.getElementById("b"+j).classList.toggle("on",j==i));
- document.getElementById("eq").textContent=r.eq;document.getElementById("tp").textContent=r.name+" • "+r.type;
+ document.getElementById("eq").textContent=r.eq;document.getElementById("tp").textContent=r.type;
  document.getElementById("ctl").innerHTML=r.inputs.map(x=>`<div><label><span>${x.label}</span><b id="o_${x.key}">${f(x.val)}</b></label><input type="range" data-k="${x.key}" min="${x.min}" max="${x.max}" step="${x.step}" value="${x.val}"></div>`).join("");
  run(true)}
 document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;vals[k]=+e.target.value;document.getElementById("o_"+k).textContent=f(vals[k]);clearTimeout(tmr);tmr=setTimeout(()=>run(false),40)});
@@ -716,7 +660,7 @@ def main():
         for k, r in REACTIONS.items():
             print(f"{k:>3}) {r['eq']}   [{r['type']}]")
         try:
-            choice = input("\nReaction number (1-50, empty = quit): ").strip()
+            choice = input("\nReaction number (1-20, empty = quit): ").strip()
         except EOFError:
             return
         if not choice:
@@ -724,7 +668,7 @@ def main():
         if choice.isdigit() and int(choice) in REACTIONS:
             launch_interface(int(choice))      # returns when the window is closed
         else:
-            print("Please enter a number between 1 and 50.")
+            print("Please enter a number between 1 and 20.")
 
 
 if __name__ == "__main__":
