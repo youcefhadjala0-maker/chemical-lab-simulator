@@ -3,8 +3,12 @@ Chemical kinetics simulator - 20 reactions (numpy engine + matplotlib interface)
 
 Run in Visual Studio Code / terminal:
     pip install numpy                      (matplotlib only for --desktop)
-    python simulateur_bac.py               -> WEBSITE at http://127.0.0.1:8000 (opens the browser)
-    python simulateur_bac.py --desktop     -> matplotlib window (menu); add a number to open it directly
+    python app.py                  -> WEBSITE at http://127.0.0.1:8000 (calculations run in the browser)
+    python app.py --export         -> writes public/index.html (Render Static Site)
+    python app.py --desktop        -> matplotlib window (menu); add a number to open it directly
+
+Equations are written in the baccalaureate form: ionic, spectator ions removed,
+H3O+ for acids, solvent water not tracked as a species.
 
 Same method for every reaction (as in the first Fe + HCl model):
   * the extent of reaction x (mol) is the only state variable;
@@ -27,10 +31,10 @@ import numpy as np
 #   order: {species id: p} ; "s" = shrinking surface (n ** 2/3).
 # ----------------------------------------------------------------------------
 REACTIONS = {
-    1: dict(eq="Fe + 2HCl → FeCl₂ + H₂", V0=.1, Ea=55, tau=600,
-            sp=[("Fe", "Fe", -1, "m", 1.0, 55.845), ("HCl", "HCl", -2, "c", 2.0),
-                ("FeCl2", "FeCl₂", 1, "p"), ("H2", "H₂", 1, "g")],
-            order={"Fe": "s", "HCl": 1}),
+    1: dict(eq="Fe + 2H₃O⁺ → Fe²⁺ + H₂ + 2H₂O", V0=.1, Ea=55, tau=600,
+            sp=[("Fe", "Fe", -1, "m", 1.0, 55.845), ("H3O", "H₃O⁺", -2, "c", 2.0),
+                ("Fe2", "Fe²⁺", 1, "p"), ("H2", "H₂", 1, "g")],
+            order={"Fe": "s", "H3O": 1}),
     2: dict(eq="S₂O₈²⁻ + 2I⁻ → 2SO₄²⁻ + I₂", V0=.1, Ea=55, tau=600,
             sp=[("I", "I⁻", -2, "c", .2), ("S2O8", "S₂O₈²⁻", -1, "c", .05),
                 ("I2", "I₂", 1, "p"), ("SO4", "SO₄²⁻", 2, "p")],
@@ -42,65 +46,65 @@ REACTIONS = {
             sp=[("Zn", "Zn", -1, "m", 2.0, 65.38), ("Cu2", "Cu²⁺", -1, "c", .1),
                 ("Zn2", "Zn²⁺", 1, "p"), ("Cu", "Cu", 1, "s")],
             order={"Cu2": 1}),
-    5: dict(eq="MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O", V0=.1, Ea=50, tau=60,
+    5: dict(eq="MnO₄⁻ + 5Fe²⁺ + 8H₃O⁺ → Mn²⁺ + 5Fe³⁺ + 12H₂O", V0=.1, Ea=50, tau=60,
             sp=[("MnO4", "MnO₄⁻", -1, "c", .002), ("Fe2", "Fe²⁺", -5, "c", .05),
-                ("H", "H⁺", -8, "c", 1.0), ("Mn2", "Mn²⁺", 1, "p"), ("Fe3", "Fe³⁺", 5, "p")],
+                ("H3O", "H₃O⁺", -8, "c", 1.0), ("Mn2", "Mn²⁺", 1, "p"), ("Fe3", "Fe³⁺", 5, "p")],
             order={"MnO4": 1}),
-    6: dict(eq="2MnO₄⁻ + 5H₂C₂O₄ + 6H⁺ → 2Mn²⁺ + 10CO₂ + 8H₂O", V0=.05, Ea=55, tau=150,
+    6: dict(eq="2MnO₄⁻ + 5H₂C₂O₄ + 6H₃O⁺ → 2Mn²⁺ + 10CO₂ + 14H₂O", V0=.05, Ea=55, tau=150,
             sp=[("MnO4", "MnO₄⁻", -2, "c", .0005), ("Ox", "H₂C₂O₄", -5, "c", .01),
-                ("H", "H⁺", -6, "c", 1.0), ("Mn2", "Mn²⁺", 2, "p"), ("CO2", "CO₂", 10, "g")],
+                ("H3O", "H₃O⁺", -6, "c", 1.0), ("Mn2", "Mn²⁺", 2, "p"), ("CO2", "CO₂", 10, "g")],
             order={"MnO4": 1}),
-    7: dict(eq="Zn + 2HCl → ZnCl₂ + H₂", V0=.1, Ea=50, tau=400,
-            sp=[("Zn", "Zn", -1, "m", 1.0, 65.38), ("HCl", "HCl", -2, "c", 2.0),
-                ("ZnCl2", "ZnCl₂", 1, "p"), ("H2", "H₂", 1, "g")],
-            order={"Zn": "s", "HCl": 1}),
-    8: dict(eq="Mg + 2HCl → MgCl₂ + H₂", V0=.1, Ea=45, tau=120,
-            sp=[("Mg", "Mg", -1, "m", .3, 24.305), ("HCl", "HCl", -2, "c", 1.0),
-                ("MgCl2", "MgCl₂", 1, "p"), ("H2", "H₂", 1, "g")],
-            order={"Mg": "s", "HCl": 1}),
-    9: dict(eq="2Al + 6HCl → 2AlCl₃ + 3H₂", V0=.1, Ea=60, tau=500,
-            sp=[("Al", "Al", -2, "m", .5, 26.982), ("HCl", "HCl", -6, "c", 2.0),
-                ("AlCl3", "AlCl₃", 2, "p"), ("H2", "H₂", 3, "g")],
-            order={"Al": "s", "HCl": 1}),
-    10: dict(eq="CaCO₃ + 2HCl → CaCl₂ + CO₂ + H₂O", V0=.1, Ea=45, tau=300,
-             sp=[("CaCO3", "CaCO₃", -1, "m", 1.0, 100.09), ("HCl", "HCl", -2, "c", 1.0),
-                 ("CaCl2", "CaCl₂", 1, "p"), ("CO2", "CO₂", 1, "g")],
-             order={"CaCO3": "s", "HCl": 1}),
-    11: dict(eq="(CH₃)₃C–Cl + H₂O → (CH₃)₃C–OH + H⁺ + Cl⁻", V0=.1, Ea=85, tau=400,
+    7: dict(eq="Zn + 2H₃O⁺ → Zn²⁺ + H₂ + 2H₂O", V0=.1, Ea=50, tau=400,
+            sp=[("Zn", "Zn", -1, "m", 1.0, 65.38), ("H3O", "H₃O⁺", -2, "c", 2.0),
+                ("Zn2", "Zn²⁺", 1, "p"), ("H2", "H₂", 1, "g")],
+            order={"Zn": "s", "H3O": 1}),
+    8: dict(eq="Mg + 2H₃O⁺ → Mg²⁺ + H₂ + 2H₂O", V0=.1, Ea=45, tau=120,
+            sp=[("Mg", "Mg", -1, "m", .3, 24.305), ("H3O", "H₃O⁺", -2, "c", 1.0),
+                ("Mg2", "Mg²⁺", 1, "p"), ("H2", "H₂", 1, "g")],
+            order={"Mg": "s", "H3O": 1}),
+    9: dict(eq="2Al + 6H₃O⁺ → 2Al³⁺ + 3H₂ + 6H₂O", V0=.1, Ea=60, tau=500,
+            sp=[("Al", "Al", -2, "m", .5, 26.982), ("H3O", "H₃O⁺", -6, "c", 2.0),
+                ("Al3", "Al³⁺", 2, "p"), ("H2", "H₂", 3, "g")],
+            order={"Al": "s", "H3O": 1}),
+    10: dict(eq="CaCO₃ + 2H₃O⁺ → Ca²⁺ + CO₂ + 3H₂O", V0=.1, Ea=45, tau=300,
+             sp=[("CaCO3", "CaCO₃", -1, "m", 1.0, 100.09), ("H3O", "H₃O⁺", -2, "c", 1.0),
+                 ("Ca2", "Ca²⁺", 1, "p"), ("CO2", "CO₂", 1, "g")],
+             order={"CaCO3": "s", "H3O": 1}),
+    11: dict(eq="(CH₃)₃C–Cl + 2H₂O → (CH₃)₃C–OH + H₃O⁺ + Cl⁻", V0=.1, Ea=85, tau=400,
              sp=[("RCl", "C₄H₉Cl", -1, "c", .05), ("ROH", "C₄H₉OH", 1, "p"),
-                 ("H", "H⁺", 1, "p"), ("Cl", "Cl⁻", 1, "p")],
+                 ("H3O", "H₃O⁺", 1, "p"), ("Cl", "Cl⁻", 1, "p")],
              order={"RCl": 1}),
     12: dict(eq="CH₃COOC₂H₅ + HO⁻ → CH₃COO⁻ + C₂H₅OH", V0=.1, Ea=45, tau=300,
              sp=[("Est", "ester", -1, "c", .02), ("OH", "HO⁻", -1, "c", .02),
                  ("Ac", "CH₃COO⁻", 1, "p"), ("EtOH", "C₂H₅OH", 1, "p")],
              order={"Est": 1, "OH": 1}),
-    13: dict(eq="2I⁻ + H₂O₂ + 2H⁺ → I₂ + 2H₂O", V0=.1, Ea=50, tau=200,
+    13: dict(eq="2I⁻ + H₂O₂ + 2H₃O⁺ → I₂ + 4H₂O", V0=.1, Ea=50, tau=200,
              sp=[("I", "I⁻", -2, "c", .1), ("H2O2", "H₂O₂", -1, "c", .02),
-                 ("H", "H⁺", -2, "c", .5), ("I2", "I₂", 1, "p")],
+                 ("H3O", "H₃O⁺", -2, "c", .5), ("I2", "I₂", 1, "p")],
              order={"I": 1, "H2O2": 1}),
     14: dict(eq="2Fe³⁺ + 2I⁻ → 2Fe²⁺ + I₂", V0=.1, Ea=50, tau=300,
              sp=[("Fe3", "Fe³⁺", -2, "c", .02), ("I", "I⁻", -2, "c", .02),
                  ("Fe2", "Fe²⁺", 2, "p"), ("I2", "I₂", 1, "p")],
              order={"Fe3": 1, "I": 1}),
-    15: dict(eq="S₂O₃²⁻ + 2H⁺ → S + SO₂ + H₂O", V0=.05, Ea=55, tau=100,
-             sp=[("S2O3", "S₂O₃²⁻", -1, "c", .02), ("H", "H⁺", -2, "c", .5),
+    15: dict(eq="S₂O₃²⁻ + 2H₃O⁺ → S + SO₂ + 3H₂O", V0=.05, Ea=55, tau=100,
+             sp=[("S2O3", "S₂O₃²⁻", -1, "c", .02), ("H3O", "H₃O⁺", -2, "c", .5),
                  ("S", "S", 1, "s"), ("SO2", "SO₂", 1, "p")],
              order={"S2O3": 1}),
     16: dict(eq="CV⁺ + HO⁻ → CVOH (crystal violet)", V0=.05, Ea=50, tau=60,
              sp=[("CV", "CV⁺", -1, "c", 1e-5), ("OH", "HO⁻", -1, "c", .1),
                  ("CVOH", "CVOH", 1, "p")],
              order={"CV": 1}),
-    17: dict(eq="C₁₂H₂₂O₁₁ + H₂O → C₆H₁₂O₆ + C₆H₁₂O₆ (sucrose inversion)", V0=.1, Ea=108, tau=1200,
+    17: dict(eq="C₁₂H₂₂O₁₁ + H₂O → C₆H₁₂O₆ + C₆H₁₂O₆ (H₃O⁺ catalyst)", V0=.1, Ea=108, tau=1200,
              sp=[("Suc", "sucrose", -1, "c", .3), ("Glu", "glucose", 1, "p"),
                  ("Fru", "fructose", 1, "p")],
              order={"Suc": 1}),
-    18: dict(eq="CH₃COOC₂H₅ + H₂O → CH₃COOH + C₂H₅OH", V0=.1, Ea=60, tau=1800,
+    18: dict(eq="CH₃COOC₂H₅ + H₂O → CH₃COOH + C₂H₅OH (H₃O⁺ catalyst)", V0=.1, Ea=60, tau=1800,
              sp=[("Est", "ester", -1, "c", .1), ("Ac", "CH₃COOH", 1, "p"),
                  ("EtOH", "C₂H₅OH", 1, "p")],
              order={"Est": 1}),
-    19: dict(eq="Mg + 2CH₃COOH → Mg(CH₃COO)₂ + H₂", V0=.1, Ea=50, tau=600,
+    19: dict(eq="Mg + 2CH₃COOH → Mg²⁺ + 2CH₃COO⁻ + H₂", V0=.1, Ea=50, tau=600,
              sp=[("Mg", "Mg", -1, "m", .1, 24.305), ("HA", "CH₃COOH", -2, "c", 1.0),
-                 ("MgA", "Mg(CH₃COO)₂", 1, "p"), ("H2", "H₂", 1, "g")],
+                 ("Mg2", "Mg²⁺", 1, "p"), ("A", "CH₃COO⁻", 2, "p"), ("H2", "H₂", 1, "g")],
              order={"Mg": "s", "HA": 1}),
     20: dict(eq="S₂O₈²⁻ + 2Fe²⁺ → 2SO₄²⁻ + 2Fe³⁺", V0=.1, Ea=55, tau=400,
              sp=[("S2O8", "S₂O₈²⁻", -1, "c", .01), ("Fe2", "Fe²⁺", -2, "c", .05),
@@ -111,6 +115,7 @@ REACTIONS = {
 R = 8.314
 T_REF = 298.15
 N_STEPS = 4000
+N_COARSE = 400      # coarse steps used only to find the time window
 
 
 def _default(s):
@@ -156,13 +161,15 @@ def _calibrate():
 _calibrate()
 
 
-def _integrate(r, n0, V, k, xm, t_max):
-    """Explicit Euler, N_STEPS steps, x clamped at x_max. Returns (N_STEPS+1, samples)."""
-    dt = t_max / N_STEPS
-    hist = np.empty((N_STEPS + 1, V.size))
+def _integrate(r, n0, V, k, xm, t_max, steps=None):
+    """Explicit Euler (N_STEPS steps unless `steps` is given), x clamped at x_max.
+    Returns an array of shape (steps + 1, samples)."""
+    steps = N_STEPS if steps is None else steps
+    dt = t_max / steps
+    hist = np.empty((steps + 1, V.size))
     xi = np.zeros(V.size)
     hist[0] = xi
-    for i in range(1, N_STEPS + 1):
+    for i in range(1, steps + 1):
         n = [n0[j] + s[2] * xi for j, s in enumerate(r["sp"])]
         xi = np.minimum(xi + _rate(r, n, V, k) * dt, xm)
         hist[i] = xi
@@ -176,13 +183,13 @@ def _auto_window(r, n0, V, k, xm, target=0.97):
     kk = float(np.min(k))
     w = 4.0 * r["tau"] * r["kref"] / kk if kk > 0 else 4.0 * r["tau"]
     for _ in range(14):
-        hit = _integrate(r, n0, V, k, xm, w) / xm >= target
+        hit = _integrate(r, n0, V, k, xm, w, N_COARSE) / xm >= target
         if not hit.any(axis=0).all():          # not finished: widen
             if w > 1e9:
                 break
             w *= 4.0
             continue
-        w_new = 1.3 * float((hit.argmax(axis=0) * w / N_STEPS).max())
+        w_new = 1.3 * float((hit.argmax(axis=0) * w / N_COARSE).max())
         if w_new >= 0.8 * w or w_new <= 0:      # window already tight
             break
         w = w_new
@@ -505,7 +512,43 @@ def _api_simulate(q):
         "window": res["window_s"], "alpha": res["alpha"]})
 
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_PAGE_CACHE = {}
+
+
+def _js_data():
+    """Reaction library as JSON for the in-browser engine (single source of truth)."""
+    import json
+    out = []
+    for rid, r in REACTIONS.items():
+        out.append(dict(id=rid, eq=r["eq"], V0=r["V0"], Ea=r["Ea"], tau=r["tau"],
+                        sp=[list(x) for x in r["sp"]], order=r["order"],
+                        kref=r["kref"], type=r["type"]))
+    return json.dumps(out, ensure_ascii=False).replace("</", "<\\/")
+
+
+def build_page():
+    """HTML of the website: page_template.html + the reaction data from this file.
+    All calculations run in the visitor's browser (fast, smooth on phones, no
+    server round trip); the Python engine below remains the reference."""
+    if "html" not in _PAGE_CACHE:
+        with open(os.path.join(_HERE, "page_template.html"), encoding="utf-8") as fh:
+            tpl = fh.read()
+        _PAGE_CACHE["html"] = tpl.replace("/*DATA*/", "const REACTIONS_DATA=" + _js_data() + ";")
+    return _PAGE_CACHE["html"]
+
+
+def export_static(folder="public"):
+    """Write public/index.html (for a Render *Static Site*: no sleeping, instant)."""
+    path = os.path.join(_HERE, folder)
+    os.makedirs(path, exist_ok=True)
+    with open(os.path.join(path, "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(build_page())
+    print("Wrote", os.path.join(path, "index.html"))
+
+
 def serve(port=None, open_browser=False):
+    import gzip
     import json
     import threading
     import webbrowser
@@ -513,10 +556,18 @@ def serve(port=None, open_browser=False):
     from urllib.parse import urlparse, parse_qs
 
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, code, body, ctype):
+        def _send(self, code, body, ctype, cache=None):
             data = body.encode("utf-8")
+            gz = "gzip" in self.headers.get("Accept-Encoding", "") and len(data) > 1024
+            if gz:
+                data = gzip.compress(data, 6)
             self.send_response(code)
             self.send_header("Content-Type", ctype + "; charset=utf-8")
+            if gz:
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+            if cache:
+                self.send_header("Cache-Control", cache)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -524,8 +575,8 @@ def serve(port=None, open_browser=False):
         def do_GET(self):
             u = urlparse(self.path)
             try:
-                if u.path == "/":
-                    self._send(200, _PAGE, "text/html")
+                if u.path in ("/", "/index.html"):
+                    self._send(200, build_page(), "text/html", "public, max-age=300")
                 elif u.path == "/health":
                     self._send(200, "ok", "text/plain")
                 elif u.path == "/api/reactions":
@@ -537,6 +588,9 @@ def serve(port=None, open_browser=False):
             except (ValueError, KeyError) as e:
                 self._send(400, json.dumps({"error": str(e)}), "application/json")
 
+        def do_HEAD(self):
+            self.do_GET()
+
         def log_message(self, *args):
             pass
 
@@ -544,7 +598,7 @@ def serve(port=None, open_browser=False):
     # Bind to 0.0.0.0 so the hosted service can receive external requests.
     port = int(os.environ.get("PORT", port or 8000))
     server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-    url = f"http://0.0.0.0:{server.server_address[1]}/"
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Website running at {url}   (Ctrl+C to stop)")
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
@@ -556,150 +610,11 @@ def serve(port=None, open_browser=False):
         server.server_close()
 
 
-_PAGE = r"""<!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>محاكي الحركية الكيميائية</title>
-<style>
-:root{--bg:#f6f7fb;--fg:#1f2430;--mut:#667085;--card:#fff;--line:#dfe3ec;--acc:#c2410c;--soft:#fff3ec;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#12151b;--fg:#e8eaf0;--mut:#9aa3b5;--card:#1b2029;--line:#303846;--acc:#fb923c;--soft:#2a2019;color-scheme:dark}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-header h1{font-size:1.1rem;margin:0}header span{color:var(--mut);font-size:.8rem}
-.wrap{display:grid;grid-template-columns:290px 1fr;gap:14px;padding:14px;max-width:1300px;margin:auto}
-@media(max-width:860px){.wrap{grid-template-columns:1fr}aside{max-height:210px}}
-aside{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 100px);position:sticky;top:10px}
-aside button{display:block;width:100%;text-align:right;background:none;border:0;border-bottom:1px solid var(--line);color:var(--fg);padding:9px 12px;cursor:pointer;font:inherit;font-size:.85rem}
-aside button small{display:block;color:var(--mut);font-size:.72rem}
-aside button.on{background:var(--soft);border-right:4px solid var(--acc)}
-aside .eqs{direction:ltr;text-align:left;font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
-#eq{direction:ltr;text-align:center;font-size:1.25rem;font-weight:700;color:var(--acc);margin:0 0 2px}
-#tp{text-align:center;color:var(--mut);font-size:.8rem;margin-bottom:10px}
-.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px;margin-bottom:10px}
-.g div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
-.g label{display:flex;justify-content:space-between;font-size:.82rem;gap:6px}.g b{color:var(--acc);direction:ltr}
-input[type=range]{width:100%;accent-color:var(--acc)}
-select{width:100%;padding:8px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;font:inherit;margin-bottom:10px}
-.p{display:grid;grid-template-columns:2fr 1fr;gap:10px}@media(max-width:700px){.p{grid-template-columns:1fr}}
-canvas{width:100%;height:330px;display:block;touch-action:pan-y}
-.hint{color:var(--mut);font-size:.78rem;margin:8px 2px}
-.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.k div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;direction:ltr}
-.k small{display:block;color:var(--mut);font-size:.72rem}.k b{font-size:1rem}
-/* تحسين عرض الموقع على الهواتف */
-@media screen and (max-width: 700px) {
-  body {
-    padding: 8px !important;
-    overflow-x: hidden;
-  }
-
-  header {
-    padding: 12px 8px !important;
-    font-size: 16px;
-    text-align: center;
-  }
-
-  .wrap {
-    display: block !important;
-    width: 100% !important;
-  }
-
-  aside, main {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box;
-  }
-
-  aside {
-    margin-bottom: 12px;
-  }
-
-  .card {
-    padding: 10px !important;
-    box-sizing: border-box;
-  }
-
-  .g {
-    grid-template-columns: 1fr !important;
-  }
-
-  .p {
-    grid-template-columns: 1fr !important;
-  }
-
-  canvas {
-    width: 100% !important;
-    max-width: 100%;
-    height: auto !important;
-    touch-action: pan-y;
-  }
-
-  input, select, button {
-    max-width: 100%;
-    box-sizing: border-box;
-  }
-}
-</style></head><body>
-<header><h1>محاكي الحركية الكيميائية</h1><span>التقدّم x • أرنيوس • تكامل أولر (4000 خطوة)</span></header>
-<div class="wrap"><aside id="list"></aside><main>
-<div class="card"><div id="eq"></div><div id="tp"></div>
-<div class="g" id="ctl"></div>
-<select id="q"></select>
-<div class="p"><canvas id="c1"></canvas><canvas id="c2"></canvas></div>
-<div class="hint">مرّر الفأرة (أو اللمس) على المنحنى لاختيار اللحظة: يظهر الخط العمودي وتتحدّث أعمدة المواد.</div>
-<div class="k" id="kpi"></div></div></main></div>
-<script>
-let RX=[],cur=0,vals={},D=null,idx=0,qi=0,seq=0,tmr;
-const PL=64,PR=12,PT=14,PB=36;
-const f=v=>{if(v==null||isNaN(v))return"—";const a=Math.abs(v);return a>=1e4||(a>0&&a<1e-2)?v.toExponential(2):String(+v.toPrecision(3))};
-const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n);
-async function init(){RX=await(await fetch("/api/reactions")).json();
- document.getElementById("list").innerHTML=RX.map((r,i)=>`<button id="b${i}" onclick="pick(${i})"><span class="eqs">${i+1}. ${r.eq}</span><small>${r.type}</small></button>`).join("");pick(0)}
-function pick(i){cur=i;const r=RX[i];vals={};r.inputs.forEach(x=>vals[x.key]=x.val);idx=0;qi=0;
- RX.forEach((_,j)=>document.getElementById("b"+j).classList.toggle("on",j==i));
- document.getElementById("eq").textContent=r.eq;document.getElementById("tp").textContent=r.type;
- document.getElementById("ctl").innerHTML=r.inputs.map(x=>`<div><label><span>${x.label}</span><b id="o_${x.key}">${f(x.val)}</b></label><input type="range" data-k="${x.key}" min="${x.min}" max="${x.max}" step="${x.step}" value="${x.val}"></div>`).join("");
- run(true)}
-document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;vals[k]=+e.target.value;document.getElementById("o_"+k).textContent=f(vals[k]);clearTimeout(tmr);tmr=setTimeout(()=>run(false),40)});
-document.getElementById("q").onchange=e=>{qi=+e.target.value;draw()};
-async function run(rebuild){const my=++seq,p=new URLSearchParams({reaction:RX[cur].id,...vals});
- const r=await fetch("/api/simulate?"+p),d=await r.json();if(my!=seq)return;
- if(d.error){document.getElementById("kpi").textContent=d.error;return}
- D=d;if(rebuild||qi>=D.series.length){document.getElementById("q").innerHTML=D.series.map((s,i)=>`<option value="${i}">${s[0]}</option>`).join("");qi=0}
- document.getElementById("q").value=qi;draw()}
-function cv(id){const c=document.getElementById(id),d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*d;c.height=H*d;const g=c.getContext("2d");g.setTransform(d,0,0,d,0,0);return[g,W,H,c]}
-function draw(){if(!D)return;const t=D.t,N=t.length,tm=t[N-1],[nm,y]=D.series[qi],fg=css("--fg"),mut=css("--mut"),ln=css("--line"),acc=css("--acc");
- let[g,W,H]=cv("c1");const pw=W-PL-PR,ph=H-PT-PB;let lo=Math.min(...y),hi=Math.max(...y);
- if(!/^ln|^P /.test(nm))lo=Math.min(lo,0);if(hi-lo<1e-15)hi=lo+1;hi+=(hi-lo)*.06;
- const X=v=>PL+v/tm*pw,Y=v=>PT+ph-(v-lo)/(hi-lo)*ph;g.font="11px system-ui";
- for(let k=0;k<=5;k++){const v=lo+(hi-lo)*k/5;g.strokeStyle=ln;g.beginPath();g.moveTo(PL,Y(v));g.lineTo(PL+pw,Y(v));g.stroke();g.fillStyle=mut;g.textAlign="right";g.fillText(f(v),PL-5,Y(v)+4)}
- for(let k=0;k<=4;k++){g.fillStyle=mut;g.textAlign="center";g.fillText(f(tm*k/4),X(tm*k/4),PT+ph+15)}
- g.fillStyle=fg;g.textAlign="center";g.fillText("t (s)",PL+pw/2,H-4);g.textAlign="left";g.fillStyle=mut;g.fillText(nm,PL+4,PT+10);
- g.strokeStyle=acc;g.lineWidth=2.5;g.beginPath();t.forEach((v,p)=>p?g.lineTo(X(v),Y(y[p])):g.moveTo(X(v),Y(y[p])));g.stroke();
- g.strokeStyle=fg;g.lineWidth=1.2;g.setLineDash([5,4]);g.beginPath();g.moveTo(X(t[idx]),PT);g.lineTo(X(t[idx]),PT+ph);g.stroke();g.setLineDash([]);
- g.fillStyle=fg;g.beginPath();g.arc(X(t[idx]),Y(y[idx]),4,0,7);g.fill();
- g.textAlign="right";g.fillStyle=fg;g.fillText(`t = ${f(t[idx])} s ، ${f(y[idx])}`,W-8,PT+10);
- [g,W,H]=cv("c2");const sp=D.species,m=sp.length,top=Math.max(...sp.map(s=>Math.max(...s.n)))*1.2||1,bw=(W-20)/m,pal=["#c2410c","#2563eb","#16a34a","#9333ea","#d97706","#0891b2"];
- g.font="11px system-ui";g.textAlign="center";
- sp.forEach((s,j)=>{const x0=10+j*bw+bw*.15,w=bw*.7,h0=s.n[0]/top*(H-60),h1=s.n[idx]/top*(H-60);
-  g.fillStyle=pal[j%6];g.globalAlpha=.85;g.fillRect(x0,H-28-h1,w,h1);g.globalAlpha=1;
-  g.strokeStyle=fg;g.setLineDash([4,3]);g.strokeRect(x0,H-28-h0,w,h0);g.setLineDash([]);
-  g.fillStyle=fg;g.fillText(f(s.n[idx]),x0+w/2,H-32-h1);g.fillStyle=mut;g.fillText(s.label,x0+w/2,H-12)});
- g.textAlign="right";g.fillStyle=mut;g.fillText(`n (mol) عند t = ${f(t[idx])} s`,W-6,14);
- const sc=D.scalars,card=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`;
- document.getElementById("kpi").innerHTML=card("limiting reagent",D.limiting)+card("x_max [mol]",f(sc["x_max [mol]"]))+card("t½ [s]  (x = x_max/2)",f(sc["t_half [s]"]))+card("k(T)",f(sc["k(T)"]))+card("time window [s] (auto)",f(D.window))+card("α(t)",f(D.alpha[idx]))}
-function move(e){if(!D)return;const c=document.getElementById("c1"),rc=c.getBoundingClientRect(),pw=rc.width-PL-PR,N=D.t.length;
- idx=Math.max(0,Math.min(N-1,Math.round((e.clientX-rc.left-PL)/pw*(N-1))));draw()}
-const c1=document.getElementById("c1");c1.addEventListener("pointermove",move);c1.addEventListener("pointerdown",move);
-addEventListener("resize",draw);matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
-init();
-</script></body></html>
-"""
-
-
 def main():
     args = sys.argv[1:]
+    if "--export" in args:
+        export_static()
+        return
     if "--desktop" not in args:
         serve(open_browser="--no-browser" not in args)
         return

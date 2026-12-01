@@ -1,0 +1,11 @@
+# Optional: deploy as a Render *Static Site* (free, never sleeps, instant first load).
+# The page runs all calculations in the browser, so no Python server is needed.
+# Use this file instead of render.yaml (rename it), or create a Static Site manually:
+#   Build command : pip install -r requirements.txt && python app.py --export
+#   Publish dir   : public
+services:
+  - type: web
+    name: chemical-lab-simulator
+    runtime: static
+    buildCommand: pip install -r requirements.txt && python app.py --export
+    staticPublishPath: ./public

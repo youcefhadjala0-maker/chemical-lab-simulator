@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c2410c">
+<title>محاكي الحركية الكيميائية – مراجعة الباك</title>
+<style>
+:root{--bg:#f6f7fb;--fg:#1f2430;--mut:#667085;--card:#fff;--line:#dfe3ec;--acc:#c2410c;--soft:#fff3ec;--ghost:#8a93a6;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151b;--fg:#e8eaf0;--mut:#9aa3b5;--card:#1b2029;--line:#303846;--acc:#fb923c;--soft:#2a2019;--ghost:#7b8499;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12151b;--fg:#e8eaf0;--mut:#9aa3b5;--card:#1b2029;--line:#303846;--acc:#fb923c;--soft:#2a2019;--ghost:#7b8499;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;touch-action:manipulation}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+header h1{font-size:1.05rem;margin:0}header span{color:var(--mut);font-size:.78rem}
+.wrap{display:grid;grid-template-columns:290px minmax(0,1fr);gap:14px;padding:14px;max-width:1300px;margin:auto}
+aside{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 90px);position:sticky;top:10px}
+aside button{display:block;width:100%;text-align:right;background:none;border:0;border-bottom:1px solid var(--line);color:var(--fg);padding:9px 12px;cursor:pointer;font:inherit;font-size:.85rem}
+aside button small{display:block;color:var(--mut);font-size:.72rem}
+aside button.on{background:var(--soft);border-right:4px solid var(--acc)}
+aside .eqs{direction:ltr;text-align:left;font-weight:600;display:block}
+#rsel{display:none;width:100%;margin:8px 0 0;padding:10px;font-size:16px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;direction:ltr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+#mc{display:flex;flex-direction:column}
+#eq{direction:ltr;text-align:center;font-size:1.2rem;font-weight:700;color:var(--acc);margin:0 0 2px;overflow-wrap:anywhere}
+#tp{text-align:center;color:var(--mut);font-size:.8rem;margin-bottom:10px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px;margin-bottom:10px}
+.g div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.g label{display:flex;justify-content:space-between;font-size:.82rem;gap:6px}.g b{color:var(--acc);direction:ltr}
+input[type=range]{width:100%;height:30px;accent-color:var(--acc);margin:2px 0}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:.85rem}
+.row label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.row input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+button.r{background:var(--soft);color:var(--acc);border:1px solid var(--acc);border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-size:.85rem}
+#q{width:100%;padding:9px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;font-size:16px;margin-bottom:10px}
+.p{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+canvas{width:100%;height:330px;display:block;touch-action:pan-y;background:var(--card);border-radius:8px}
+.hint{color:var(--mut);font-size:.78rem;margin:8px 2px}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.k div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;direction:ltr}
+.k small{display:block;color:var(--mut);font-size:.72rem}.k b{font-size:1rem}
+details summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.85rem;direction:ltr;text-align:center}
+th,td{border:1px solid var(--line);padding:5px 8px;white-space:nowrap}th{background:var(--soft)}
+#rev p{margin:6px 0;font-size:.85rem;line-height:1.8}
+@media(max-width:860px){
+ .wrap{grid-template-columns:minmax(0,1fr);padding:8px;gap:8px}aside{display:none}#rsel{display:block}
+ header span{display:none}.card{padding:8px 10px}
+ .g{grid-template-columns:1fr 1fr}.k{grid-template-columns:1fr 1fr}
+ .p{display:contents}
+ #eq,#tp{order:0}#q{order:1}#c1{order:2;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;height:215px;border:1px solid var(--line);margin-bottom:10px}
+ #ctl{order:3}.row{order:4}#c2{order:5;height:210px;border:1px solid var(--line)}.hint{order:6}#kpi{order:7}}
+@media(max-width:360px){.g{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>محاكي الحركية الكيميائية – مراجعة الباك</h1><span>التقدّم x • أرنيوس • تكامل أولر (4000 خطوة)</span></header>
+<div class="wrap"><aside id="list"></aside><main>
+<select id="rsel" aria-label="التفاعل"></select>
+<div class="card" id="mc"><div id="eq"></div><div id="tp"></div>
+<div class="g" id="ctl"></div>
+<div class="row"><label><input type="checkbox" id="frz"> تثبيت محور الزمن</label>
+<label><input type="checkbox" id="gh" checked> المنحنى المرجعي</label>
+<button class="r" onclick="reset()">إعادة الضبط</button></div>
+<select id="q"></select>
+<div class="p"><canvas id="c1"></canvas><canvas id="c2"></canvas></div>
+<div class="hint">مرّر الفأرة (أو اللمس) على المنحنى لاختيار اللحظة: يظهر الخط العمودي وتتحدّث أعمدة المواد وجدول التقدّم.</div>
+<div class="k" id="kpi"></div></div>
+<div class="card"><details open><summary>مراجعة: جدول التقدّم والعلاقات</summary><div id="rev"></div></details></div>
+</main></div>
+<script>
+/*DATA*/
+/* ===== Engine (same method as app.py: extent x, Euler 4000 steps, Arrhenius, auto time window).
+   k_ref values come from app.py and are ILLUSTRATIVE, not measured. All maths runs in the browser. ===== */
+const R_=8.314,TR=298.15,NS=4000,NC=400,NP=201;
+const RXJ=REACTIONS_DATA.map(r=>{r.nu=r.sp.map(s=>s[2]);const ks=Object.keys(r.order);r.oi=ks.map(id=>r.sp.findIndex(s=>s[0]==id));r.op=ks.map(id=>r.order[id]);return r});
+const n0of=(s,v,V)=>s[3]=="c"?v*V:s[3]=="m"?v/s[5]:0;
+const xmaxOf=(r,n)=>{let m=1e99;for(let i=0;i<n.length;i++)if(r.nu[i]<0)m=Math.min(m,n[i]/-r.nu[i]);return m};
+function integ(r,n0,V,k,xm,w,steps){const X=new Float64Array(steps+1),dt=w/steps,nu=r.nu,oi=r.oi,op=r.op,no=oi.length;let x=0;
+ for(let i=1;i<=steps;i++){let t=k*V;for(let q=0;q<no;q++){const j=oi[q];let m=n0[j]+nu[j]*x;if(m<0)m=0;const p=op[q];
+  t*=p==="s"?Math.pow(m,2/3):p===1?m/V:p===2?(m/V)*(m/V):Math.pow(m/V,p)}
+  x+=t*dt;if(x>xm)x=xm;X[i]=x}return X}
+function autoW(r,n0,V,k,xm){let w=k>0?4*r.tau*r.kref/k:4*r.tau;
+ for(let it=0;it<14;it++){const X=integ(r,n0,V,k,xm,w,NC),th=.97*xm;let h=-1;for(let i=0;i<=NC;i++)if(X[i]>=th){h=i;break}
+  if(h<0){if(w>1e9)break;w*=4;continue}const wn=1.3*h*w/NC;if(wn>=.8*w||wn<=0)break;w=wn}return w}
+function simOne(r,vals,V,T,Ea,km,tmax){
+ const n0=r.sp.map(s=>n0of(s,vals[s[0]]!==undefined?vals[s[0]]:s[4],V)),xm=xmaxOf(r,n0),TK=T+273.15,
+ k=r.kref*km*Math.exp(-Ea*1000/R_*(1/TK-1/TR)),w=tmax||autoW(r,n0,V,k,xm),X=integ(r,n0,V,k,xm,w,NS),t=new Array(NP),x=new Array(NP);
+ for(let j=0;j<NP;j++){t[j]=j*w/(NP-1);x[j]=X[Math.round(j*NS/(NP-1))]}
+ const n=r.sp.map((s,j)=>x.map(v=>Math.max(n0[j]+s[2]*v,0))),
+ v=x.map((_,p)=>{const a=Math.max(p-1,0),b=Math.min(p+1,NP-1);return(x[b]-x[a])/(t[b]-t[a])/V});
+ let lim=-1,lv=1e99;r.sp.forEach((s,i)=>{if(s[2]<0&&n0[i]/-s[2]<lv){lv=n0[i]/-s[2];lim=i}});
+ const gi=[];r.sp.forEach((s,i)=>{if(s[3]=="g")gi.push(i)});const ng=x.map((_,p)=>gi.reduce((a,i)=>a+n[i][p],0));
+ let th=null;for(let p=1;p<NP;p++)if(x[p]>=xm/2){th=t[p-1]+(xm/2-x[p-1])/(x[p]-x[p-1])*(t[p]-t[p-1]);break}
+ const S=[];r.sp.forEach((s,j)=>S.push([`n(${s[1]}) [mol]`,n[j]]));
+ r.sp.forEach((s,j)=>{if(s[3]=="c"||s[3]=="p")S.push([`[${s[1]}] [mol/L]`,n[j].map(q=>q/V)])});
+ S.push(["x [mol]",x],["α (conversion)",x.map(q=>q/xm)],["v [mol/L/s]",v],["ln n(limiting)",n[lim].map(q=>Math.log(Math.max(q,1e-9*n0[lim])))]);
+ if(gi.length)S.push(["V(gas) [mL]",ng.map(q=>q*R_*TK/101.3*1000)],["P closed vessel [kPa]",ng.map(q=>101.3+q*R_*TK/.5)]);
+ return{t,series:S,species:r.sp.map((s,j)=>({label:s[1],nu:s[2],n:n[j]})),limiting:r.sp[lim][1],
+  scalars:{"x_max [mol]":xm,"k(T)":k,"t_half [s]":th},window:w,alpha:x.map(q=>q/xm),x,v}}
+function loadReactions(){return RXJ.map(r=>{const inp=[];r.sp.forEach(s=>{if(s[3]=="c"||s[3]=="m"){const d=s[4];inp.push({key:s[0],label:s[3]=="c"?`c(${s[1]}) [mol/L]`:`m(${s[1]}) [g]`,min:d/5,max:d*5,step:d/50,val:d})}});
+ inp.push({key:"V",label:"V [L]",min:r.V0/5,max:r.V0*5,step:r.V0/50,val:r.V0},{key:"T",label:"T [°C]",min:0,max:80,step:1,val:25},{key:"Ea",label:"Ea [kJ/mol]",min:0,max:120,step:1,val:r.Ea},{key:"km",label:"k_mult",min:.2,max:5,step:.1,val:1});
+ return{id:r.id,eq:r.eq,type:r.type,inputs:inp}})}
+function simulate(id,vals,tmax){const r=RXJ[id-1],A=simOne(r,vals,vals.V,vals.T,vals.Ea,vals.km,tmax||null),d0={};
+ r.sp.forEach(s=>{if(s[3]=="c"||s[3]=="m")d0[s[0]]=s[4]});A.ghost=simOne(r,d0,r.V0,25,r.Ea,1,A.window).series.map(s=>s[1]);return A}
+/* ===== User interface ===== */
+let RX=[],cur=0,vals={},D=null,idx=0,qi=0,baseW=null,pr=false,pd=false;
+const PL=60,PR=10,PT=14,PB=34;
+const TY={"shrinking surface":"سطح متناقص (صلب)","order 1 (exponential)":"رتبة 1 (أسّي)","order 2":"رتبة 2"};
+const NOTE={"order 1 (exponential)":"رتبة 1: v = k·C ، فيكون ln n للمتفاعل المحدِّد دالة خطية في الزمن (اخترها من القائمة)، وt½ لا تتعلق بالتركيز الابتدائي.","order 2":"رتبة 2: v = k·C₁·C₂ ، المنحنى ليس أسّيًا ويتغير شكله بتغيير التراكيز.","shrinking surface":"سطح متناقص: v = k·n^(2/3)·C ، لأن سطح الصلب يتناقص أثناء التفاعل."};
+const f=v=>{if(v==null||isNaN(v))return"—";const a=Math.abs(v);return a>=1e4||(a>0&&a<1e-2)?v.toExponential(2):String(+v.toPrecision(3))};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n);
+const $=id=>document.getElementById(id);
+function init(){RX=loadReactions();
+ $("list").innerHTML=RX.map((r,i)=>`<button id="b${i}" onclick="pick(${i})"><span class="eqs">${i+1}. ${r.eq}</span><small>${TY[r.type]||r.type}</small></button>`).join("");
+ $("rsel").innerHTML=RX.map((r,i)=>`<option value="${i}">${i+1}. ${r.eq}</option>`).join("");
+ $("rsel").onchange=e=>pick(+e.target.value);pick(0)}
+function pick(i){cur=i;const r=RX[i];vals={};r.inputs.forEach(x=>vals[x.key]=x.val);idx=0;qi=0;baseW=null;
+ RX.forEach((_,j)=>$("b"+j).classList.toggle("on",j==i));$("rsel").value=i;
+ $("eq").textContent=r.eq;$("tp").textContent=TY[r.type]||r.type;
+ $("ctl").innerHTML=r.inputs.map(x=>`<div><label><span>${x.label}</span><b id="o_${x.key}">${f(x.val)}</b></label><input type="range" data-k="${x.key}" min="${x.min}" max="${x.max}" step="${x.step}" value="${x.val}"></div>`).join("");
+ run(true)}
+function reset(){pick(cur)}
+function schedRun(){if(!pr){pr=true;requestAnimationFrame(()=>{pr=false;run(false)})}}
+function schedDraw(){if(!pd){pd=true;requestAnimationFrame(()=>{pd=false;draw()})}}
+document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset.k;
+ if(k){vals[k]=+e.target.value;$("o_"+k).textContent=f(vals[k]);schedRun()}
+ else if(e.target.id=="frz")run(false);else if(e.target.id=="gh")draw()});
+$("q").onchange=e=>{qi=+e.target.value;draw()};
+function run(rebuild){const tm=$("frz").checked&&baseW?baseW:null;
+ D=simulate(RX[cur].id,vals,tm);if(baseW==null)baseW=D.window;
+ if(rebuild||qi>=D.series.length){$("q").innerHTML=D.series.map((s,i)=>`<option value="${i}">${s[0]}</option>`).join("");qi=0}
+ $("q").value=qi;draw()}
+function cv(id){const c=$(id),d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;
+ if(c.width!==Math.round(W*d)||c.height!==Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d)}
+ const g=c.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);g.direction="ltr";return[g,W,H]}
+function draw(){if(!D)return;const t=D.t,N=t.length,tm=t[N-1],[nm,y]=D.series[qi],gy=$("gh").checked&&D.ghost?D.ghost[qi]:null,
+ fg=css("--fg"),mut=css("--mut"),ln=css("--line"),acc=css("--acc"),gc=css("--ghost");
+ let[g,W,H]=cv("c1");const pw=W-PL-PR,ph=H-PT-PB;let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<N;i++){lo=Math.min(lo,y[i]);hi=Math.max(hi,y[i]);if(gy){lo=Math.min(lo,gy[i]);hi=Math.max(hi,gy[i])}}
+ if(!/^ln|^P /.test(nm))lo=Math.min(lo,0);if(hi-lo<1e-15)hi=lo+1;hi+=(hi-lo)*.06;
+ const X=v=>PL+v/tm*pw,Y=v=>PT+ph-(v-lo)/(hi-lo)*ph;g.font="11px system-ui";
+ for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;g.strokeStyle=ln;g.beginPath();g.moveTo(PL,Y(v));g.lineTo(PL+pw,Y(v));g.stroke();g.fillStyle=mut;g.textAlign="right";g.fillText(f(v),PL-5,Y(v)+4)}
+ for(let k=0;k<=4;k++){g.fillStyle=mut;g.textAlign="center";g.fillText(f(tm*k/4),X(tm*k/4),PT+ph+15)}
+ g.fillStyle=fg;g.textAlign="center";g.fillText("t (s)",PL+pw/2,H-4);g.textAlign="left";g.fillStyle=mut;g.fillText(nm,PL+4,PT+10);
+ if(gy){g.strokeStyle=gc;g.lineWidth=2;g.setLineDash([3,4]);g.beginPath();for(let p=0;p<N;p++)p?g.lineTo(X(t[p]),Y(gy[p])):g.moveTo(X(t[p]),Y(gy[p]));g.stroke();g.setLineDash([]);g.fillStyle=gc;g.fillText("- - الظروف الافتراضية",PL+4,PT+24)}
+ g.strokeStyle=acc;g.lineWidth=2.5;g.beginPath();for(let p=0;p<N;p++)p?g.lineTo(X(t[p]),Y(y[p])):g.moveTo(X(t[p]),Y(y[p]));g.stroke();
+ g.strokeStyle=fg;g.lineWidth=1.2;g.setLineDash([5,4]);g.beginPath();g.moveTo(X(t[idx]),PT);g.lineTo(X(t[idx]),PT+ph);g.stroke();g.setLineDash([]);
+ g.fillStyle=fg;g.beginPath();g.arc(X(t[idx]),Y(y[idx]),4,0,7);g.fill();
+ g.textAlign="right";g.fillText(`t = ${f(t[idx])} s ، ${f(y[idx])}`,W-6,PT+10);
+ [g,W,H]=cv("c2");const sp=D.species,m=sp.length;let top=0;sp.forEach(s=>{for(let i=0;i<N;i++)top=Math.max(top,s.n[i])});top=top*1.2||1;
+ const bw=(W-16)/m,pal=["#c2410c","#2563eb","#16a34a","#9333ea","#d97706","#0891b2"];g.font="11px system-ui";g.textAlign="center";
+ sp.forEach((s,j)=>{const x0=8+j*bw+bw*.12,w=bw*.76,h0=s.n[0]/top*(H-60),h1=s.n[idx]/top*(H-60);
+  g.fillStyle=pal[j%6];g.globalAlpha=.85;g.fillRect(x0,H-28-h1,w,h1);g.globalAlpha=1;
+  g.strokeStyle=fg;g.setLineDash([4,3]);g.strokeRect(x0,H-28-h0,w,h0);g.setLineDash([]);
+  g.fillStyle=fg;g.fillText(f(s.n[idx]),x0+w/2,H-32-h1);g.fillStyle=mut;g.fillText(s.label,x0+w/2,H-12)});
+ g.textAlign="right";g.fillStyle=mut;g.fillText(`n (mol) عند t = ${f(t[idx])} s`,W-6,14);
+ const sc=D.scalars,card=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`;
+ $("kpi").innerHTML=card("limiting reagent",D.limiting)+card("x_max [mol]",f(sc["x_max [mol]"]))+card("t½ [s]  (x = x_max/2)",f(sc["t_half [s]"]))+card("k(T)",f(sc["k(T)"]))+card("time window [s]"+($("frz").checked?" (frozen)":" (auto)"),f(D.window))+card("α(t)",f(D.alpha[idx]));
+ const L=N-1;
+ $("rev").innerHTML=`<div class="tw"><table><tr><th>المادة</th><th>ν</th><th>n(0) [mol]</th><th>n(t) [mol]</th><th>n(النهاية) [mol]</th></tr>`+
+  sp.map(s=>`<tr><td>${s.label}</td><td>${s.nu}</td><td>${f(s.n[0])}</td><td>${f(s.n[idx])}</td><td>${f(s.n[L])}</td></tr>`).join("")+`</table></div>
+  <p>جدول التقدّم: n<sub>i</sub>(t) = n<sub>i</sub>(0) + ν<sub>i</sub>·x ، وعند اللحظة المختارة x = <b>${f(D.x[idx])}</b> mol من أصل x<sub>max</sub> = <b>${f(sc["x_max [mol]"])}</b> mol (المتفاعل المحدِّد: ${D.limiting}).</p>
+  <p>السرعة الحجمية: v = (1/V)·dx/dt = <b>${f(D.v[idx])}</b> mol/L/s عند هذه اللحظة ، وزمن نصف التفاعل t<sub>½</sub> (x = x<sub>max</sub>/2) = <b>${f(sc["t_half [s]"])}</b> s.</p>
+  <p>${NOTE[RX[cur].type]||""}</p>
+  <p>ملاحظة: k وT وE<sub>a</sub> تغيّر مقياس الزمن فقط. فعّل «تثبيت محور الزمن» لترى المنحنى ينضغط أو يتمدّد مقارنةً بالمنحنى المرجعي.</p>`}
+function move(e){if(!D)return;const rc=$("c1").getBoundingClientRect(),pw=rc.width-PL-PR,N=D.t.length;
+ idx=Math.max(0,Math.min(N-1,Math.round((e.clientX-rc.left-PL)/pw*(N-1))));schedDraw()}
+const c1=$("c1");c1.addEventListener("pointermove",move);c1.addEventListener("pointerdown",e=>{try{c1.setPointerCapture(e.pointerId)}catch(_){}move(e)});
+let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(draw,80)});matchMedia("(prefers-color-scheme: dark)").addEventListener("change",draw);
+init();
+</script></body></html>
