@@ -340,7 +340,6 @@ def launch_interface(reaction=1, show=True):
             ctrl.append((s[0], lab, d / 5, d * 5, d, d / 50))
     ctrl += [("V", "V [L]", r["V0"] / 5, r["V0"] * 5, r["V0"], r["V0"] / 50),
              ("T", "T [deg C]", 0, 80, 25, 1),
-             ("Ea", "Ea [kJ/mol]", 0, 120, r["Ea"], 1),
              ("km", "k_mult", .2, 5, 1.0, .1)]
     step = min(0.05, 0.40 / (len(ctrl) + 1))
     sliders = {}
@@ -351,7 +350,7 @@ def launch_interface(reaction=1, show=True):
     def run():
         amounts = {k: sliders[k].val for k in sliders if k in labels}
         return simulate(reaction, amounts, sliders["V"].val, sliders["T"].val,
-                        sliders["Ea"].val, sliders["km"].val)
+                        r["Ea"], sliders["km"].val)
 
     state = {"i": 0, "res": run()}
     r0 = state["res"]
@@ -486,7 +485,6 @@ def _api_reactions():
         inputs += [dict(key="V", label="V [L]", min=r["V0"] / 5, max=r["V0"] * 5,
                         step=r["V0"] / 50, val=r["V0"]),
                    dict(key="T", label="T [°C]", min=0, max=80, step=1, val=25),
-                   dict(key="Ea", label="Ea [kJ/mol]", min=0, max=120, step=1, val=r["Ea"]),
                    dict(key="km", label="k_mult", min=0.2, max=5, step=0.1, val=1.0)]
         out.append(dict(id=rid, eq=r["eq"], type=r["type"], inputs=inputs))
     return out
@@ -500,7 +498,7 @@ def _api_simulate(q):
     labels = {s[0]: s[1] for s in r["sp"]}
     amounts = {s[0]: float(q[s[0]][0]) for s in r["sp"] if s[3] in ("c", "m") and s[0] in q}
     res = simulate(rid, amounts, V_L=float(q["V"][0]), T_C=float(q["T"][0]),
-                   Ea_kJ=float(q["Ea"][0]), k_mult=float(q["km"][0]))
+                   Ea_kJ=r["Ea"], k_mult=float(q["km"][0]))
     series = [[f"n({labels[sid]}) [mol]", a] for sid, a in res["n_mol"].items()]
     series += [[f"[{labels[sid]}] [mol/L]", a] for sid, a in res["C_M"].items()]
     series += [["x [mol]", res["xi_mol"]], ["α (conversion)", res["alpha"]]]

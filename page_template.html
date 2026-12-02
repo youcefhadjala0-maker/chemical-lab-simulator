@@ -96,7 +96,7 @@ function simOne(r,vals,V,T,Ea,km,tmax){
  return{t,series:S,species:r.sp.map((s,j)=>({label:s[1],nu:s[2],n:n[j]})),limiting:r.sp[lim][1],
   scalars:{"x_max [mol]":xm,"k(T)":k,"t_half [s]":th},window:w,alpha:x.map(q=>q/xm),x,v}}
 function loadReactions(){return RXJ.map(r=>{const inp=[];r.sp.forEach(s=>{if(s[3]=="c"||s[3]=="m"){const d=s[4];inp.push({key:s[0],label:s[3]=="c"?`c(${s[1]}) [mol/L]`:`m(${s[1]}) [g]`,min:d/5,max:d*5,step:d/50,val:d})}});
- inp.push({key:"V",label:"V [L]",min:r.V0/5,max:r.V0*5,step:r.V0/50,val:r.V0},{key:"T",label:"T [°C]",min:0,max:80,step:1,val:25},{key:"Ea",label:"Ea [kJ/mol]",min:0,max:120,step:1,val:r.Ea},{key:"km",label:"k_mult",min:.2,max:5,step:.1,val:1});
+ inp.push({key:"V",label:"V [L]",min:r.V0/5,max:r.V0*5,step:r.V0/50,val:r.V0},{key:"T",label:"T [°C]",min:0,max:80,step:1,val:25},{key:"km",label:"k_mult",min:.2,max:5,step:.1,val:1});
  return{id:r.id,eq:r.eq,type:r.type,inputs:inp}})}
 function simulate(id,vals,tmax){const r=RXJ[id-1],A=simOne(r,vals,vals.V,vals.T,vals.Ea,vals.km,tmax||null),d0={};
  r.sp.forEach(s=>{if(s[3]=="c"||s[3]=="m")d0[s[0]]=s[4]});A.ghost=simOne(r,d0,r.V0,25,r.Ea,1,A.window).series.map(s=>s[1]);return A}
@@ -112,7 +112,7 @@ function init(){RX=loadReactions();
  $("list").innerHTML=RX.map((r,i)=>`<button id="b${i}" onclick="pick(${i})"><span class="eqs">${i+1}. ${r.eq}</span><small>${TY[r.type]||r.type}</small></button>`).join("");
  $("rsel").innerHTML=RX.map((r,i)=>`<option value="${i}">${i+1}. ${r.eq}</option>`).join("");
  $("rsel").onchange=e=>pick(+e.target.value);pick(0)}
-function pick(i){cur=i;const r=RX[i];vals={};r.inputs.forEach(x=>vals[x.key]=x.val);idx=0;qi=0;baseW=null;
+function pick(i){cur=i;const r=RX[i];vals={};r.inputs.forEach(x=>vals[x.key]=x.val);vals.Ea=RXJ[i].Ea;idx=0;qi=0;baseW=null;
  RX.forEach((_,j)=>$("b"+j).classList.toggle("on",j==i));$("rsel").value=i;
  $("eq").textContent=r.eq;$("tp").textContent=TY[r.type]||r.type;
  $("ctl").innerHTML=r.inputs.map(x=>`<div><label><span>${x.label}</span><b id="o_${x.key}">${f(x.val)}</b></label><input type="range" data-k="${x.key}" min="${x.min}" max="${x.max}" step="${x.step}" value="${x.val}"></div>`).join("");
