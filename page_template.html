@@ -96,9 +96,10 @@ function simOne(r,vals,V,T,Ea,km,tmax){
  return{t,series:S,species:r.sp.map((s,j)=>({label:s[1],nu:s[2],n:n[j]})),limiting:r.sp[lim][1],
   scalars:{"x_max [mol]":xm,"k(T)":k,"t_half [s]":th},window:w,alpha:x.map(q=>q/xm),x,v}}
 function loadReactions(){return RXJ.map(r=>{const inp=[];r.sp.forEach(s=>{if(s[3]=="c"||s[3]=="m"){const d=s[4];inp.push({key:s[0],label:s[3]=="c"?`c(${s[1]}) [mol/L]`:`m(${s[1]}) [g]`,min:d/5,max:d*5,step:d/50,val:d})}});
- inp.push({key:"V",label:"V [L]",min:r.V0/5,max:r.V0*5,step:r.V0/50,val:r.V0},{key:"T",label:"T [°C]",min:0,max:80,step:1,val:25},{key:"km",label:"k_mult",min:.2,max:5,step:.1,val:1});
+ inp.push({key:"V",label:"V [L]",min:r.V0/5,max:r.V0*5,step:r.V0/50,val:r.V0},{key:"T",label:"T [°C]",min:0,max:80,step:1,val:25});
  return{id:r.id,eq:r.eq,type:r.type,inputs:inp}})}
-function simulate(id,vals,tmax){const r=RXJ[id-1],A=simOne(r,vals,vals.V,vals.T,vals.Ea,vals.km,tmax||null),d0={};
+function temperatureFactor(r,T){const TK=T+273.15;return Math.exp(-r.Ea*1000/R_*(1/TK-1/TR))}
+function simulate(id,vals,tmax){const r=RXJ[id-1],A=simOne(r,vals,vals.V,vals.T,vals.Ea,1,tmax||null),d0={};
  r.sp.forEach(s=>{if(s[3]=="c"||s[3]=="m")d0[s[0]]=s[4]});A.ghost=simOne(r,d0,r.V0,25,r.Ea,1,A.window).series.map(s=>s[1]);return A}
 /* ===== User interface ===== */
 let RX=[],cur=0,vals={},D=null,idx=0,qi=0,baseW=null,pr=false,pd=false;
@@ -112,10 +113,10 @@ function init(){RX=loadReactions();
  $("list").innerHTML=RX.map((r,i)=>`<button id="b${i}" onclick="pick(${i})"><span class="eqs">${i+1}. ${r.eq}</span><small>${TY[r.type]||r.type}</small></button>`).join("");
  $("rsel").innerHTML=RX.map((r,i)=>`<option value="${i}">${i+1}. ${r.eq}</option>`).join("");
  $("rsel").onchange=e=>pick(+e.target.value);pick(0)}
-function pick(i){cur=i;const r=RX[i];vals={};r.inputs.forEach(x=>vals[x.key]=x.val);vals.Ea=RXJ[i].Ea;idx=0;qi=0;baseW=null;
+function pick(i){cur=i;const r=RX[i];vals={};r.inputs.forEach(x=>vals[x.key]=x.val);vals.Ea=RXJ[i].Ea;vals.km=1;idx=0;qi=0;baseW=null;
  RX.forEach((_,j)=>$("b"+j).classList.toggle("on",j==i));$("rsel").value=i;
  $("eq").textContent=r.eq;$("tp").textContent=TY[r.type]||r.type;
- $("ctl").innerHTML=r.inputs.map(x=>`<div><label><span>${x.label}</span><b id="o_${x.key}">${f(x.val)}</b></label><input type="range" data-k="${x.key}" min="${x.min}" max="${x.max}" step="${x.step}" value="${x.val}"></div>`).join("");
+ $("ctl").innerHTML=r.inputs.map(x=>`<div><label><span>${x.label}</span><b id="o_${x.key}">${f(x.val)}</b></label><input type="range" data-k="${x.key}" min="${x.min}" max="${x.max}" step="${x.step}" value="${x.val}"></div>`).join("")+`<div><label><span>k(T) / k(25°C)</span><b id="o_km">1</b></label><small>يتغير تلقائياً مع درجة الحرارة</small></div>`;
  run(true)}
 function reset(){pick(cur)}
 function schedRun(){if(!pr){pr=true;requestAnimationFrame(()=>{pr=false;run(false)})}}
@@ -124,7 +125,7 @@ document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset
  if(k){vals[k]=+e.target.value;$("o_"+k).textContent=f(vals[k]);schedRun()}
  else if(e.target.id=="frz")run(false);else if(e.target.id=="gh")draw()});
 $("q").onchange=e=>{qi=+e.target.value;draw()};
-function run(rebuild){const tm=$("frz").checked&&baseW?baseW:null;
+function run(rebuild){vals.km=temperatureFactor(RXJ[cur],vals.T);const kmout=$("o_km");if(kmout)kmout.textContent=f(vals.km);const tm=$("frz").checked&&baseW?baseW:null;
  D=simulate(RX[cur].id,vals,tm);if(baseW==null)baseW=D.window;
  if(rebuild||qi>=D.series.length){$("q").innerHTML=D.series.map((s,i)=>`<option value="${i}">${s[0]}</option>`).join("");qi=0}
  $("q").value=qi;draw()}
